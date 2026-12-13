@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>yt-viral-sim | YouTube Viralite Simülatörü & Portföy Stüdyosu</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #131823;
+      --panel-2: #1a2130;
+      --border: #263044;
+      --text: #e6ecf5;
+      --muted: #8b98b0;
+      --accent: #ff3b5c;
+      --accent-2: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 24px;
+      background: #0f131d;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: linear-gradient(135deg, var(--accent), #ff7a18);
+      display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff;
+    }
+    .brand h1 { margin: 0; font-size: 16px; letter-spacing: -0.02em; }
+    .brand small { color: var(--muted); font-size: 12px; display: block; }
+    .status-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    }
+    .pill.ok { border-color: rgba(34,197,94,0.45); color: #86efac; }
+    .pill.warn { border-color: rgba(245,158,11,0.45); color: #fcd34d; }
+
+    nav.tabs {
+      display: flex; gap: 6px; padding: 10px 24px;
+      background: #0e121b; border-bottom: 1px solid var(--border); overflow-x: auto;
+    }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--muted);
+      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
+      white-space: nowrap;
+    }
+    .tab-btn:hover { color: var(--text); background: var(--panel); }
+    .tab-btn.active {
+      color: #fff; background: var(--panel-2); border-color: var(--accent);
+    }
+
+    main { max-width: 1380px; margin: 0 auto; padding: 20px 24px 48px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 380px 1fr; gap: 18px; align-items: start; }
+    .grid-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .metrics-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    @media (max-width: 960px) {
+      .grid-2, .grid-equal { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    .card h2, .card h3 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+    .metric-box {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    }
+    .metric-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .metric-val { font-size: 22px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .metric-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 5px; }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 11px; font-size: 13px; font-family: inherit;
+    }
+    textarea { min-height: 150px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent-2); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
+      padding: 9px 15px; font-size: 13px; font-weight: 700; cursor: pointer; margin-top: 12px;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+    .btn.blue { background: #0284c7; }
+    .btn:disabled { opacity: 0.5; cursor: wait; }
+
+    /* YouTube Home Feed Grid */
+    .yt-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px;
+    }
+    .yt-card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; transition: transform 0.15s;
+    }
+    .yt-card.candidate {
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 0 3px rgba(255,59,92,0.18);
+    }
+    .yt-thumb-wrap { position: relative; width: 100%; aspect-ratio: 16/9; background: #090c10; overflow: hidden; }
+    .yt-thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .yt-badge {
+      position: absolute; top: 6px; left: 6px; padding: 2px 7px; border-radius: 5px;
+      font-size: 10px; font-weight: 800; background: rgba(11,14,20,0.86); color: #fff;
+    }
+    .yt-badge.cand { background: var(--accent); }
+    .yt-card-body { padding: 9px 10px; }
+    .yt-card-title { font-size: 12.5px; font-weight: 700; line-height: 1.3; margin-bottom: 5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .yt-card-meta { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+
+    .alert-item {
+      padding: 8px 11px; border-radius: 8px; background: var(--panel-2); border-left: 3px solid var(--amber);
+      font-size: 12.5px; margin-bottom: 8px;
+    }
+    .interview-card {
+      padding: 10px 12px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .tag {
+      display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;
+      background: #273248; color: #cbd5e1;
+    }
+    .tag.SCALE { background: rgba(34,197,94,0.2); color: #86efac; }
+    .tag.MUTATE { background: rgba(56,189,248,0.2); color: #7dd3fc; }
+    .tag.PROBE { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    .tag.KILL { background: rgba(239,68,68,0.2); color: #fca5a5; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+    .bar-bg { width: 100%; height: 8px; background: #0d111a; border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent-2), var(--accent)); border-radius: 99px; }
+    svg.chart { width: 100%; height: auto; display: block; background: #0c1018; border-radius: 8px; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">YT</div>
+    <div>
+      <h1>yt-viral-sim Studio</h1>
+      <small>Eğitilebilir Viralite Simülatörü · Feed-Context Arena · Çoklu Kanal MAB</small>
+    </div>
+  </div>
+  <div class="status-pills" id="header-pills">
+    <span class="pill">Yükleniyor...</span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn active" data-tab="arena">1. Feed-Context Arena (400ms &amp; 200ms)</button>
+  <button class="tab-btn" data-tab="retention">2. Retention Hazard &amp; Çıkış Mülakatı</button>
+  <button class="tab-btn" data-tab="tournament">3. Adversarial Self-Play Turnuvası</button>
+  <button class="tab-btn" data-tab="training">4. Eğitim, Veri &amp; Sim-to-Real</button>
+  <button class="tab-btn" data-tab="portfolio">5. Çoklu Kanal MAB &amp; Politika</button>
+</nav>
+
+<main>
+  <!-- TAB 1: FEED ARENA -->
+  <section id="tab-arena" class="tab-panel active">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Paket Simülasyonu (Başlık + Thumbnail)</h2>
+        <label>Niş (Rakip Akışı Buradan Seçilir)</label>
+        <select id="arena-niche"></select>
+
+        <label>Format</label>
+        <select id="arena-format">
+          <option value="long_form">Long-Form (Pull / Browse CTR Fiziği)</option>
+          <option value="shorts">Shorts (Push / Scroll-Stop Fiziği)</option>
+        </select>
+
+        <label>Başlık A (Ana Aday)</label>
+        <input type="text" id="arena-title-a" value="Why 90% of Cloud SaaS Will Be Replaced by Local AI Agents" />
+
+        <label>Başlık B (Opsiyonel A/B Karşılaştırma)</label>
+        <input type="text" id="arena-title-b" value="Cloud SaaS vs Local AI Agents Full Review" />
+
+        <label>Thumbnail Yükle (veya örnek videodan seç)</label>
+        <input type="file" id="arena-thumb-file" accept="image/*" />
+
+        <label>Veya Madencilik Yapılmış Örnek Thumbnail Seç</label>
+        <select id="arena-sample-vid"><option value="">-- Görselsiz Simüle Et --</option></select>
+
+        <button class="btn" id="btn-run-arena">400ms Arena Simülasyonunu Başlat</button>
+      </div>
+
+      <div>
+        <div class="metrics-row" id="arena-metrics">
+          <div class="metric-box"><div class="metric-label">Arena Win-Rate</div><div class="metric-val">--</div></div>
+          <div class="metric-box"><div class="metric-label">Tahmini Browse CTR</div><div class="metric-val">--</div></div>
+          <div class="metric-box"><div class="metric-label">200ms Blink-Testi</div><div class="metric-val">--</div></div>
+          <div class="metric-box"><div class="metric-label">Pişmanlık (Regret) Riski</div><div class="metric-val">--</div></div>
+        </div>
+
+        <div class="card" id="arena-diagnostics-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h3 style="margin:0;">Simülasyon Teşhisi &amp; 200ms Göz-Takip Saliency</h3>
+            <label style="margin:0;display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="toggle-heatmap" checked /> Saliency Heatmap Göster
+            </label>
+          </div>
+          <div id="arena-ab-banner"></div>
+          <div id="arena-alerts"></div>
+          <div id="arena-personas" style="margin-top:12px;"></div>
+        </div>
+
+        <div class="card">
+          <h3>Simüle Edilmiş 12'li YouTube Ana Sayfa Akışı (Gerçek Niş Rakipleriyle)</h3>
+          <div class="yt-grid" id="arena-grid"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: RETENTION HAZARD -->
+  <section id="tab-retention" class="tab-panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Senaryo &amp; Hook Tehlike Analizi</h2>
+        <label>Video Başlığı (Vaat Referansı)</label>
+        <input type="text" id="ret-title" value="Why Local AI Agents Are Quietly Replacing Cloud SaaS" />
+        <label>Niş</label>
+        <select id="ret-niche"></select>
+        <label>Format</label>
+        <select id="ret-format">
+          <option value="long_form">Long-Form (0-30sn Vaat-Ödül &amp; Dead-Zone)</option>
+          <option value="shorts">Shorts (3sn Swipe &amp; Loop Dikişi)</option>
+        </select>
+        <label>Senaryo / Hook Metni ([VISUAL:] etiketleri desteklenir)</label>
+        <textarea id="ret-script">Hey guys welcome back to my channel! Make sure to subscribe and hit the bell before we start. Today we are going to talk about software tools.
+[VISUAL: Chart showing 68% cost drop] Actually wait — here is the proof: we measured local AI agents against cloud SaaS across 50 tasks and saw a 72% cost collapse in 48 hours.
+But here's the catch nobody talks about: local models fail silently if your memory pipeline leaks context. Look at the exact benchmark data here.
+[VISUAL: Live terminal benchmark] Let's compare latency, privacy, and how you can deploy this on one laptop today.</textarea>
+        <button class="btn" id="btn-run-ret">1sn Retention &amp; Çıkış Mülakatı Koştur</button>
+      </div>
+
+      <div>
+        <div class="metrics-row" id="ret-metrics">
+          <div class="metric-box"><div class="metric-label">30sn Retention</div><div class="metric-val">--</div></div>
+          <div class="metric-box"><div class="metric-label">Ort. İzlenme (AVD%)</div><div class="metric-val">--</div></div>
+          <div class="metric-box"><div class="metric-label">Vaat-Ödül Eşleşmesi</div><div class="metric-val">--</div></div>
+          <div class="metric-box"><div class="metric-label">Yorum Hızı / 1k</div><div class="metric-val">--</div></div>
+        </div>
+
+        <div class="card">
+          <h3>Saniye Bazlı Sağkalım Eğrisi S(t) — 4 Heterojen İzleyici Personası</h3>
+          <div id="ret-chart-wrap"></div>
+        </div>
+
+        <div class="grid-equal">
+          <div class="card">
+            <h3>Sentetik İzleyici Çıkış Mülakatları ("Neden Kapattım?")</h3>
+            <div id="ret-interviews"></div>
+          </div>
+          <div class="card">
+            <h3>Epistemik Değer Denetimi &amp; Yorum Kutuplaşması</h3>
+            <div id="ret-audit"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: ADVERSARIAL SELF-PLAY -->
+  <section id="tab-tournament" class="tab-panel">
+    <div class="card">
+      <h2>Adversarial Self-Play Turnuvası (Üretici Mutasyonlar vs. Anti-Goodhart Eleştirmen)</h2>
+      <div style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;">
+        <div>
+          <label>Video Konusu / Fikri</label>
+          <input type="text" id="tourn-topic" value="Local AI Agents" />
+        </div>
+        <div>
+          <label>Niş</label>
+          <select id="tourn-niche"></select>
+        </div>
+        <div>
+          <label>Dil</label>
+          <select id="tourn-lang">
+            <option value="auto">Otomatik Algıla</option>
+            <option value="en">İngilizce (Tier-1)</option>
+            <option value="tr">Türkçe</option>
+          </select>
+        </div>
+        <button class="btn" id="btn-run-tourn" style="margin-top:0;height:38px;">Turnuvayı Başlat</button>
+      </div>
+    </div>
+    <div class="card" id="tourn-results">
+      <p style="color:var(--muted);">Bir konu girip turnuvayı başlatın; sistem farklı başlık/hook mutasyonlarını üretip Clickbait Tuzaklarını eleyerek kazananı seçecektir.</p>
+    </div>
+  </section>
+
+  <!-- TAB 4: TRAINING & SIM-TO-REAL -->
+  <section id="tab-training" class="tab-panel">
+    <div class="metrics-row" id="train-metrics"></div>
+    <div class="grid-equal">
+      <div class="card">
+        <h3>En Etkili Öğrenilmiş Özellikler (Pairwise Ranker)</h3>
+        <div id="feature-imp-bars"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+          <button class="btn" id="btn-retrain">Modeli Yeniden Eğit (Out-of-Time)</button>
+          <button class="btn blue" id="btn-cal-sample">Örnek Studio + A/B Kalibrasyonu Koştur</button>
+        </div>
+        <div id="train-status" style="margin-top:10px;font-size:12.5px;color:var(--muted);"></div>
+      </div>
+
+      <div class="card">
+        <h3>Yeni YouTube Kanalı Madenciliği (yt-dlp)</h3>
+        <label>Kanal Handle / URL</label>
+        <input type="text" id="mine-handle" placeholder="@veritasium veya @BarisOzcan" value="@3blue1brown" />
+        <label>Hedef Niş</label>
+        <select id="mine-niche"></select>
+        <label>Maksimum Video Sayısı</label>
+        <input type="number" id="mine-max" value="10" min="4" max="30" />
+        <button class="btn secondary" id="btn-mine">Kanalı Kazı &amp; Çiftleri Güncelle</button>
+        <div id="mine-status" style="margin-top:10px;font-size:12.5px;color:var(--muted);"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>False-Positive Tuzak Hafızası (Simülatörün Yanıldığı Geçmiş Paketler)</h3>
+      <div id="traps-list"></div>
+    </div>
+  </section>
+
+  <!-- TAB 5: PORTFOLIO & POLICY -->
+  <section id="tab-portfolio" class="tab-panel">
+    <div class="metrics-row" id="port-metrics"></div>
+    <div class="card">
+      <h3>Multi-Armed Bandit (Thompson Sampling) &amp; Kill-Gate Portföyü</h3>
+      <div id="port-table-wrap"></div>
+    </div>
+    <div class="grid-equal">
+      <div class="card">
+        <h3>RPM × Viralite Pareto Sınırı</h3>
+        <div id="pareto-chart-wrap"></div>
+      </div>
+      <div class="card">
+        <h3>Politika &amp; Blast-Radius Savunması + Viral DNA Transferi</h3>
+        <div id="policy-wrap"></div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+        <h4 style="margin:0 0 8px;font-size:13px;">Çapraz Niş Viral DNA Transfer Şablonları</h4>
+        <div id="dna-wrap"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
