@@ -1,0 +1,38 @@
+{
+  "science_explainer": {
+    "label": "Science & Deep Explainers",
+    "language": "en",
+    "expected_rpm_usd": 8.5,
+    "channels": [
+      {"handle": "@veritasium", "name": "Veritasium", "language": "en"},
+      {"handle": "@3blue1brown", "name": "3Blue1Brown", "language": "en"}
+    ]
+  },
+  "tech_ai": {
+    "label": "Tech, Software & AI",
+    "language": "en",
+    "expected_rpm_usd": 14.0,
+    "channels": [
+      {"handle": "@Fireship", "name": "Fireship", "language": "en"},
+      {"handle": "@mkbhd", "name": "Marques Brownlee", "language": "en"}
+    ]
+  },
+  "business_finance": {
+    "label": "Business, Productivity & Finance",
+    "language": "en",
+    "expected_rpm_usd": 18.5,
+    "channels": [
+      {"handle": "@aliabdaal", "name": "Ali Abdaal", "language": "en"},
+      {"handle": "@GrahamStephan", "name": "Graham Stephan", "language": "en"}
+    ]
+  },
+  "turkish_edu_tech": {
+    "label": "Turkish Science, Tech & Culture",
+    "language": "tr",
+    "expected_rpm_usd": 2.4,
+    "channels": [
+      {"handle": "@BarisOzcan", "name": "Barış Özcan", "language": "tr"},
+      {"handle": "@EvrimAgaci", "name": "Evrim Ağacı", "language": "tr"}
+    ]
+  }
+}

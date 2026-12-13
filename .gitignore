@@ -1,0 +1,25 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Local runtime data & weights (keep data/samples/)
+data/*.duckdb
+data/*.duckdb.wal
+data/*.duckdb.tmp
+data/thumbnails/
+data/models/
+!data/samples/
+!data/samples/**
+
+# Secrets & OS
+.env
+.env.*
+.DS_Store
+*.log

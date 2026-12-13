@@ -1,0 +1,11 @@
+video_id,channel_name,title,niche,format,impressions,browse_ctr,suggested_ctr,avg_view_duration_s,duration_s,retention_30s,like_rate,subs_per_1k,rpm_usd,views_72h
+sim_s01,Tech Radar Lab,Why Local AI Agents Are Quietly Replacing Cloud SaaS,tech_ai,long_form,142000,0.084,0.061,412,620,0.68,0.052,4.8,14.20,38400
+sim_s02,Tech Radar Lab,Top 5 AI News This Week - Episode 12,tech_ai,long_form,24000,0.029,0.021,185,540,0.39,0.021,0.9,11.50,2100
+sim_s03,Tech Radar Lab,I Built an Autonomous YouTube Simulator in 48 Hours,tech_ai,long_form,210000,0.096,0.072,498,740,0.74,0.064,6.2,15.80,64500
+sim_s04,Tech Radar Lab,Reviewing Random Open Source Tools Online,tech_ai,long_form,19500,0.032,0.024,205,600,0.41,0.019,1.1,10.80,1850
+sim_s05,Deep Physics Hub,The Hidden Math Trick That Breaks Every Encryption,science_explainer,long_form,185000,0.079,0.068,540,890,0.71,0.058,5.4,9.10,51200
+sim_s06,Deep Physics Hub,Introduction to Linear Algebra Concepts Part 3,science_explainer,long_form,31000,0.031,0.028,230,780,0.44,0.028,1.3,8.20,3400
+sim_s07,TR Bilim Stüdyo,Yapay Zeka Neden Halüsinasyon Görüyor? (Matematiksel İspat),turkish_edu_tech,long_form,98000,0.088,0.064,465,690,0.70,0.067,5.9,2.60,29500
+sim_s08,TR Bilim Stüdyo,Haftalık Teknoloji Özeti ve Yeni Güncellemeler,turkish_edu_tech,long_form,16000,0.027,0.019,155,510,0.36,0.024,0.7,1.90,1450
+sim_s09,Tech Shorts Radar,3 Seconds to Lose 60% of Viewers (Retention Proof),tech_ai,shorts,95000,0.0,0.0,39,38,0.79,0.072,4.1,0.12,48000
+sim_s10,Tech Shorts Radar,My Morning Desk Setup Tour 2026,tech_ai,shorts,8200,0.0,0.0,19,35,0.48,0.022,0.5,0.08,3200

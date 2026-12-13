@@ -1,0 +1,29 @@
+[
+  {
+    "test_id": "tc_001",
+    "video_title": "Why Local AI Agents Are Quietly Replacing Cloud SaaS",
+    "niche": "tech_ai",
+    "winner_title": "Why 90% of Cloud SaaS Will Be Replaced by Local Agents",
+    "loser_title": "Cloud SaaS vs Local AI Agents Full Comparison Review",
+    "winner_watch_share": 0.642,
+    "loser_watch_share": 0.358
+  },
+  {
+    "test_id": "tc_002",
+    "video_title": "The Hidden Math Trick That Breaks Every Encryption",
+    "niche": "science_explainer",
+    "winner_title": "The $1M Math Flaw Hiding Inside Modern Encryption",
+    "loser_title": "How RSA Encryption Mathematics Works Step by Step",
+    "winner_watch_share": 0.689,
+    "loser_watch_share": 0.311
+  },
+  {
+    "test_id": "tc_003",
+    "video_title": "Yapay Zeka Neden Halüsinasyon Görüyor?",
+    "niche": "turkish_edu_tech",
+    "winner_title": "Yapay Zeka Neden Yalan Söylüyor? (Kimse Bunu Durduramıyor)",
+    "loser_title": "Büyük Dil Modellerinde Halüsinasyon Problemi İncelemesi",
+    "winner_watch_share": 0.674,
+    "loser_watch_share": 0.326
+  }
+]
