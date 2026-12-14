@@ -26,6 +26,16 @@ SAMPLES_DIR = DATA_DIR / "samples"
 SEED_NICHES_PATH = CONFIG_DIR / "seed_niches.json"
 PERSONA_CALIBRATION_PATH = MODEL_DIR / "persona_calibration.json"
 LATEST_MODEL_PATH = MODEL_DIR / "pairwise_ranker.joblib"
+EMBEDDING_CACHE_PATH = MODEL_DIR / "embedding_cache.joblib"
+ABLATION_RESULTS_PATH = MODEL_DIR / "ablation_results.json"
+
+LOCKED_TEST_HANDLES: tuple[tuple[str, str, str], ...] = (
+    ("@CleoAbram", "science_explainer", "en"),
+    ("@fern-tv", "documentary_story", "en"),
+    ("@ColdFusion", "tech_ai", "en"),
+    ("@GrahamStephan", "business_finance", "en"),
+    ("@BebarBilim", "turkish_edu_tech", "tr"),
+)
 
 
 def ensure_dirs() -> None:

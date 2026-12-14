@@ -17,6 +17,7 @@ from yt_viral_sim.miner.outlier import build_counterfactual_pairs
 from yt_viral_sim.miner.youtube_miner import mine_channel, mine_seed_niche
 from yt_viral_sim.models.benchmark import load_latest_benchmark, run_viral_benchmark
 from yt_viral_sim.models.calibration import calibrate_from_studio
+from yt_viral_sim.models.experiments import load_ablation_results, run_ablation_and_locked_exam
 from yt_viral_sim.models.evaluator import train_and_evaluate
 from yt_viral_sim.models.pairwise_ranker import PairwiseViralityRanker
 from yt_viral_sim.portfolio.bandit import evaluate_portfolio_bandit, seed_demo_portfolio
@@ -183,6 +184,20 @@ def api_latest_model() -> dict[str, Any]:
 @app.get("/api/benchmark")
 def api_get_benchmark() -> dict[str, Any]:
     return {"benchmark": load_latest_benchmark()}
+
+
+@app.get("/api/experiments")
+def api_get_experiments() -> dict[str, Any]:
+    return {"experiments": load_ablation_results()}
+
+
+@app.post("/api/experiments/run")
+def api_run_experiments() -> dict[str, Any]:
+    store = _get_store()
+    try:
+        return {"experiments": run_ablation_and_locked_exam(store)}
+    finally:
+        store.close()
 
 
 @app.post("/api/benchmark/run")

@@ -95,7 +95,12 @@ function renderArenaResult(data) {
     $("arena-ab-banner").innerHTML = "";
   }
 
-  $("arena-alerts").innerHTML = a.alerts.map((al) => `<div class="alert-item">${al}</div>`).join("");
+  $("arena-alerts").innerHTML =
+    `<div class="alert-item" style="border-left-color:var(--${a.confidence?.color || "amber"})">
+       <strong>Tahmin Güven Katmanı:</strong> <span class="tag ${a.confidence?.tier === "HIGH_CONFIDENCE" ? "SCALE" : "PROBE"}">${a.confidence?.label_tr || "Orta Güven"}</span>
+       ${a.attribution ? ` · Katkılar → Görsel: <b>${a.attribution.visual_packaging}</b> | Başlık/TAM: <b>${a.attribution.title_tam}</b> | Süre Uyumu: <b>${a.attribution.duration_fit}</b> | Yenilik: <b>${a.attribution.novelty_crowding}</b>` : ""}
+     </div>` +
+    a.alerts.map((al) => `<div class="alert-item">${al}</div>`).join("");
 
   $("arena-personas").innerHTML = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
@@ -482,6 +487,19 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  $("btn-run-exp").addEventListener("click", async () => {
+    const btn = $("btn-run-exp");
+    btn.disabled = true;
+    btn.textContent = "Deneyler Koşuluyor...";
+    try {
+      const res = await api("/api/experiments/run", { method: "POST" });
+      renderExperimentsSection(res.experiments);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Deney Suite'ini Koştur";
+    }
+  });
+
   $("btn-mine").addEventListener("click", async () => {
     $("mine-status").textContent = "yt-dlp ile kanal kazınıyor (15-30sn sürebilir)...";
     try {
@@ -506,7 +524,61 @@ window.addEventListener("DOMContentLoaded", async () => {
   runRetention();
   renderPortfolioTab();
   loadBenchmarkTab();
+  loadExperimentsSection();
 });
+
+async function loadExperimentsSection() {
+  try {
+    const data = await api("/api/experiments");
+    if (data.experiments) renderExperimentsSection(data.experiments);
+  } catch (e) {}
+}
+
+function renderExperimentsSection(rep) {
+  if (!rep) return;
+  const p = rep.permutation_test || {};
+  const lf = rep.locked_final_exam || {};
+  const ret = rep.retention_vtt_ablation || {};
+  $("exp-summary-wrap").innerHTML = `
+    <div class="metrics-row">
+      <div class="metric-box"><div class="metric-label">Permütasyon p-value</div><div class="metric-val" style="color:var(--green)">${p.p_value ?? "--"}</div><div class="metric-sub">${p.n_permutations || 0} rastgele permütasyon</div></div>
+      <div class="metric-box"><div class="metric-label">5 Kilitli Kanal (Zero-Shot)</div><div class="metric-val" style="color:var(--accent-2)">${lf.micro_accuracy != null ? "%" + (lf.micro_accuracy * 100).toFixed(1) : "--"}</div><div class="metric-sub">${lf.n_pairs || 0} görülmemiş çift · AUC ${lf.auc_roc ?? "--"}</div></div>
+      <div class="metric-box"><div class="metric-label">Kilitli Yüksek Güven</div><div class="metric-val" style="color:var(--green)">${lf.high_conf_acc != null ? "%" + (lf.high_conf_acc * 100).toFixed(1) : "--"}</div><div class="metric-sub">Kapsam: ${lf.high_conf_coverage != null ? "%" + (lf.high_conf_coverage * 100).toFixed(0) : "--"} · Vaka: ${lf.case_studies_accuracy != null ? "%" + (lf.case_studies_accuracy * 100).toFixed(1) : "--"}</div></div>
+      <div class="metric-box"><div class="metric-label">VTT Hikâye Retention</div><div class="metric-val" style="color:var(--purple)">${ret.new_story_semantic_win_rate != null ? "%" + (ret.new_story_semantic_win_rate * 100).toFixed(1) : "--"}</div><div class="metric-sub">Eski Leksikal: ${ret.old_lexical_win_rate != null ? "%" + (ret.old_lexical_win_rate * 100).toFixed(1) : "--"}</div></div>
+    </div>`;
+
+  $("exp-table-wrap").innerHTML = `
+    <table>
+      <thead><tr><th>Deney</th><th>Model / Özellik Seti</th><th>LCO Micro Acc</th><th>AUC</th><th>Brier</th><th>Yüksek Güven Acc</th></tr></thead>
+      <tbody>
+        ${(rep.ablations || [])
+          .map(
+            (e) => `<tr>
+              <td><strong>${e.id}</strong></td>
+              <td>${e.name}</td>
+              <td><strong>%${(e.micro_accuracy * 100).toFixed(1)}</strong></td>
+              <td>${e.auc_roc.toFixed(3)}</td>
+              <td>${e.brier_score.toFixed(3)}</td>
+              <td><span class="tag SCALE">%${(e.high_conf_acc * 100).toFixed(1)} (%${(e.high_conf_coverage * 100).toFixed(0)} kap.)</span></td>
+            </tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>`;
+
+  if (lf.per_channel) {
+    $("exp-locked-wrap").innerHTML = `
+      <h4 style="margin:0 0 8px;font-size:13px;">Kilitli 5 Kanal Bazında Zero-Shot Sınav Sonuçları</h4>
+      <table>
+        <thead><tr><th>Kilitli Kanal</th><th>Niş</th><th>Çift</th><th>Zero-Shot Acc</th></tr></thead>
+        <tbody>${lf.per_channel
+          .map(
+            (c) => `<tr><td><strong>${c.channel_name}</strong></td><td>${c.niche}</td><td>${c.n_pairs}</td><td><strong>%${(c.zero_shot_accuracy * 100).toFixed(1)}</strong></td></tr>`
+          )
+          .join("")}</tbody>
+      </table>`;
+  }
+}
 
 async function loadBenchmarkTab() {
   try {

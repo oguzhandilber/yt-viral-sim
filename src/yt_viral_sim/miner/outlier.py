@@ -54,10 +54,12 @@ def build_counterfactual_pairs(
     neg_threshold: float = 0.85,
     max_days_apart: int = 240,
     min_ratio: float = 1.65,
+    exclude_fresh_days: int = 7,
 ) -> list[dict[str, Any]]:
-    """Build strictly within-channel, same-format counterfactual (outlier vs baseline) pairs."""
+    """Build strictly within-channel, same-format counterfactual pairs with fresh-video label hygiene."""
     compute_channel_outliers(store)
     videos = store.get_videos()
+    now_dt = datetime.now()
     grouped: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for v in videos:
         grouped[(v["channel_id"], v["format"])].append(v)
@@ -69,14 +71,21 @@ def build_counterfactual_pairs(
         if len(grp) < 2:
             continue
 
+        # Exclude ultra-fresh (<7d) videos from being falsely labeled as flops before browse tail finishes
+        def _is_mature_for_neg(v: dict[str, Any]) -> bool:
+            if exclude_fresh_days <= 0 or not v.get("upload_date"):
+                return True
+            age_d = (now_dt - _parse_date(v.get("upload_date"))).days
+            return age_d >= exclude_fresh_days
+
         positives = [v for v in grp if float(v["outlier_score"]) >= pos_threshold]
-        negatives = [v for v in grp if float(v["outlier_score"]) <= neg_threshold]
+        negatives = [v for v in grp if float(v["outlier_score"]) <= neg_threshold and _is_mature_for_neg(v)]
 
         # Quantile fallback if a channel has tight variance
         if not positives or not negatives:
             by_score = sorted(grp, key=lambda x: float(x["outlier_score"]))
             k = max(1, len(by_score) // 3)
-            negatives = by_score[:k]
+            negatives = [v for v in by_score[:k] if _is_mature_for_neg(v)] or by_score[:k]
             positives = by_score[-k:]
 
         for pos in positives:

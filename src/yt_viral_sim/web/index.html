@@ -177,7 +177,7 @@
   <button class="tab-btn" data-tab="tournament">3. Adversarial Self-Play Turnuvası</button>
   <button class="tab-btn" data-tab="training">4. Eğitim, Veri &amp; Sim-to-Real</button>
   <button class="tab-btn" data-tab="portfolio">5. Çoklu Kanal MAB &amp; Politika</button>
-  <button class="tab-btn" data-tab="benchmark">6. Gerçek Viral Benchmark</button>
+  <button class="tab-btn" data-tab="benchmark">6. Viral Benchmark &amp; Ar-Ge Deneyleri</button>
 </nav>
 
 <main>
@@ -383,14 +383,23 @@ But here's the catch nobody talks about: local models fail silently if your memo
       </div>
     </div>
     <div class="metrics-row" id="bench-metrics"></div>
-    <div class="card">
-      <h3>Tier 2: Görülmemiş Kanal (Leave-Channel-Out Zero-Shot) Doğruluğu</h3>
-      <div id="bench-channels-wrap"></div>
-    </div>
-    <div class="card">
-      <h3>Tier 3: Gerçek Viral vs. Flop Birebir Vaka Karşılaştırmaları (Zero-Shot Arena &amp; Gerçek Transkript Retention)</h3>
-      <div id="bench-cases-wrap"></div>
-    </div>
+      <div class="card">
+        <h3>Tier 2: Görülmemiş Kanal (Leave-Channel-Out Zero-Shot) Doğruluğu</h3>
+        <div id="bench-channels-wrap"></div>
+      </div>
+      <div class="card">
+        <h3>Tier 3: Gerçek Viral vs. Flop Birebir Vaka Karşılaştırmaları (Zero-Shot Arena &amp; Gerçek Transkript Retention)</h3>
+        <div id="bench-cases-wrap"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+          <h3 style="margin:0;">Bilimsel Ablasyon Deneyleri (Exp 0 → Exp 5) &amp; 5 Kilitli Kanal Final Sınavı</h3>
+          <button class="btn blue" id="btn-run-exp" style="margin-top:0;">Deney Suite'ini Koştur</button>
+        </div>
+        <div id="exp-summary-wrap"></div>
+        <div id="exp-table-wrap"></div>
+        <div id="exp-locked-wrap" style="margin-top:14px;"></div>
+      </div>
   </section>
 </main>
 

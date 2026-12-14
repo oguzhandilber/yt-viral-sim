@@ -234,6 +234,8 @@ def simulate_feed_arena(
         "predicted_scroll_stop_pct": predicted_scroll_stop_pct,
         "regret_risk_pct": round(cand_scored["regret_risk"] * 100, 1),
         "utility": cand_scored["utility"],
+        "confidence": cand_scored.get("confidence", {"tier": "MODERATE", "label_tr": "Orta Güven", "color": "amber"}),
+        "attribution": cand_scored.get("attribution", {}),
         "saccade_rank": saccade_rank,
         "foveal_capture_prob": round(foveal_capture_prob * 100, 1),
         "blink_test": {

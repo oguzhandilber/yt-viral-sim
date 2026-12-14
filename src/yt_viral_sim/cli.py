@@ -16,6 +16,7 @@ from yt_viral_sim.miner.outlier import build_counterfactual_pairs
 from yt_viral_sim.miner.youtube_miner import mine_channel, mine_seed_niche
 from yt_viral_sim.models.benchmark import run_viral_benchmark
 from yt_viral_sim.models.calibration import calibrate_from_studio
+from yt_viral_sim.models.experiments import run_ablation_and_locked_exam
 from yt_viral_sim.models.evaluator import train_and_evaluate
 from yt_viral_sim.portfolio.bandit import evaluate_portfolio_bandit
 from yt_viral_sim.portfolio.pareto import compute_pareto_frontier
@@ -312,6 +313,48 @@ def benchmark(
                 verdict,
             )
         console.print(tbl_cs)
+    finally:
+        store.close()
+
+
+@app.command()
+def experiments() -> None:
+    """Run controlled Dev ablations (Exp 0-5), Permutation Test, and 5-Channel Locked Final Exam."""
+    store = DuckDBStore()
+    try:
+        rep = run_ablation_and_locked_exam(store)
+        tbl = Table(title="Bilimsel Ablasyon Deneyleri (10 Dev Kanalı — Leave-Channel-Out CV)")
+        tbl.add_column("Deney", style="cyan")
+        tbl.add_column("Açıklama")
+        tbl.add_column("Micro Acc", justify="right", style="green")
+        tbl.add_column("AUC", justify="right")
+        tbl.add_column("Brier", justify="right")
+        tbl.add_column("Yüksek Güven Acc", justify="right", style="yellow")
+        for e in rep["ablations"]:
+            tbl.add_row(
+                e["id"],
+                e["name"],
+                f"%{e['micro_accuracy']*100:.1f}",
+                f"{e['auc_roc']:.3f}",
+                f"{e['brier_score']:.3f}",
+                f"%{e['high_conf_acc']*100:.1f} (%{e['high_conf_coverage']*100:.0f} kap.)",
+            )
+        console.print(tbl)
+        p = rep["permutation_test"]
+        console.print(
+            f"[bold magenta]Permütasyon Testi (n={p['n_permutations']}):[/bold magenta] "
+            f"Gözlenen: %{p['observed_acc']*100:.1f} vs Rastgele Ort: %{p['null_mean']*100:.1f} | "
+            f"[bold green]p-value = {p['p_value']}[/bold green]"
+        )
+        lf = rep.get("locked_final_exam") or {}
+        if lf:
+            console.print(
+                f"[bold cyan]5 KİLİTLİ GÖRÜLMEMİŞ KANAL FİNAL SINAVI ({lf['n_locked_channels']} kanal, {lf['n_pairs']} çift):[/bold cyan] "
+                f"Zero-Shot Acc: [bold green]%{lf['micro_accuracy']*100:.1f}[/bold green] | "
+                f"AUC: {lf['auc_roc']:.3f} | Brier: {lf['brier_score']:.3f} | "
+                f"Yüksek Güven Acc: [bold yellow]%{lf['high_conf_acc']*100:.1f}[/bold yellow] | "
+                f"Vaka Testi: %{lf['case_studies_accuracy']*100:.1f}"
+            )
     finally:
         store.close()
 

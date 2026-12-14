@@ -112,6 +112,8 @@ def evaluate_pairs_with_ranker(
             duration_s=float(vp.get("duration_s") or 600.0),
             image_path=vp.get("thumbnail_path") or None,
             video_id=vp["video_id"],
+            channel_id=vp["channel_id"],
+            spoken_hook=vp.get("spoken_hook") or "",
         )
         vec_n, _ = ranker.pipeline.extract_vector(
             title=vn["title"],
@@ -120,6 +122,8 @@ def evaluate_pairs_with_ranker(
             duration_s=float(vn.get("duration_s") or 600.0),
             image_path=vn.get("thumbnail_path") or None,
             video_id=vn["video_id"],
+            channel_id=vn["channel_id"],
+            spoken_hook=vn.get("spoken_hook") or "",
         )
         prob_pos = ranker.predict_pair_prob(vec_p, vec_n)
         y_true.extend([1, 0])

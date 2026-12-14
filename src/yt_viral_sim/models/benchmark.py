@@ -212,11 +212,15 @@ def run_viral_benchmark(
         ret_f = None
         ret_higher_on_viral = None
         if fetch_transcripts:
-            transcript_v = fetch_transcript_excerpt(viral_v["video_id"], langs=langs_order, max_seconds=75)
-            transcript_f = fetch_transcript_excerpt(flop_v["video_id"], langs=langs_order, max_seconds=75)
+            transcript_v = (viral_v.get("spoken_hook") or "").strip() or fetch_transcript_excerpt(
+                viral_v["video_id"], langs=langs_order, max_seconds=75
+            )
+            transcript_f = (flop_v.get("spoken_hook") or "").strip() or fetch_transcript_excerpt(
+                flop_v["video_id"], langs=langs_order, max_seconds=75
+            )
         else:
-            transcript_v = viral_v.get("transcript_excerpt") or ""
-            transcript_f = flop_v.get("transcript_excerpt") or ""
+            transcript_v = (viral_v.get("spoken_hook") or "").strip() or (viral_v.get("transcript_excerpt") or "")
+            transcript_f = (flop_v.get("spoken_hook") or "").strip() or (flop_v.get("transcript_excerpt") or "")
 
         if len(transcript_v.split()) >= 12 and len(transcript_f.split()) >= 12:
             ret_v = simulate_retention_hazard(

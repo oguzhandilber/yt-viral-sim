@@ -64,8 +64,10 @@ class DuckDBStore:
                     thumbnail_url VARCHAR,
                     thumbnail_path VARCHAR,
                     transcript_excerpt VARCHAR DEFAULT '',
+                    spoken_hook VARCHAR DEFAULT '',
                     mined_at TIMESTAMP
                 );
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS spoken_hook VARCHAR DEFAULT '';
                 CREATE TABLE IF NOT EXISTS counterfactual_pairs (
                     pair_id VARCHAR PRIMARY KEY,
                     channel_id VARCHAR,
@@ -271,6 +273,17 @@ class DuckDBStore:
                 self._conn.execute(
                     "UPDATE channels SET median_views_30 = ? WHERE channel_id = ?",
                     [float(med), cid],
+                )
+
+    def update_spoken_hooks(self, updates: list[tuple[str, str]]) -> None:
+        """Persist real VTT spoken opening transcripts separately from descriptions."""
+        if not updates:
+            return
+        with self._lock:
+            for spoken_text, video_id in updates:
+                self._conn.execute(
+                    "UPDATE videos SET spoken_hook = ? WHERE video_id = ?",
+                    [spoken_text, video_id],
                 )
 
     def replace_pairs(self, pairs: list[dict[str, Any]]) -> None:

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+
+os.environ.setdefault("YT_SIM_DISABLE_ONNX", "1")
 
 import pytest
 from PIL import Image, ImageDraw

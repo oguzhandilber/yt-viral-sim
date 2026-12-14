@@ -22,6 +22,7 @@ dependencies = [
     "rich>=13.7.0",
     "python-multipart>=0.0.9",
     "lightgbm>=4.5.0",
+    "fastembed>=0.10.0",
 ]
 
 [project.optional-dependencies]

@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from yt_viral_sim.features.semantic_onnx import SemanticONNXEngine
 from yt_viral_sim.features.text_nlp import TitleSemanticEmbedder
 from yt_viral_sim.simulator.personas import get_calibrated_personas
 
@@ -143,7 +144,24 @@ def simulate_retention_hazard(
     opening_text = " ".join(sl["text"] for sl in slices[: min(30, total_s)] if sl["is_beat_start"])
     if not opening_text:
         opening_text = slices[0]["text"]
-    promise_match_0_30 = embedder.cosine_match(title, opening_text)
+    lexical_match = embedder.cosine_match(title, opening_text)
+
+    # Upgrade promise_match with Multilingual Semantic similarity + Storytelling Cold-Open credit
+    onnx = SemanticONNXEngine.get()
+    story_tension = 0.0
+    if onnx.is_enabled():
+        sem_sigs = onnx.extract_spoken_hook_signals(title, opening_text)
+        sem_match = max(0.0, float(sem_sigs.get("spoken_hook_title_semantic", 0.0)))
+        story_tension, _ = onnx.compute_story_tension(opening_text)
+        promise_match_0_30 = float(np.clip(0.30 * lexical_match + 0.70 * min(1.0, sem_match * 1.45), 0.0, 1.0))
+    else:
+        promise_match_0_30 = lexical_match
+
+    # Narrative cold-open detector: vivid scene/stakes without 'welcome back / subscribe' slow intro
+    has_opening_slow_intro = any(sl["has_slow_intro"] for sl in slices[: min(30, total_s)])
+    narrative_markers = any(sl["has_rehook"] or sl["has_evidence"] for sl in slices[: min(30, total_s)])
+    is_story_cold_open = (not has_opening_slow_intro) and (story_tension >= 0.12 or narrative_markers)
+    effective_opening_hook = min(1.0, promise_match_0_30 + (0.28 if is_story_cold_open else 0.0))
 
     first_60_text = " ".join(sl["text"] for sl in slices[: min(60, total_s)] if sl["is_beat_start"])
     evidence_count_60 = sum(1 for sl in slices[: min(60, total_s)] if sl["is_beat_start"] and sl["has_evidence"])
@@ -174,8 +192,9 @@ def simulate_retention_hazard(
             else:
                 base_h = 0.014 if t < 30 else 0.0038
 
-            promise_gap_pen = max(0.0, 0.45 - promise_match_0_30) * 0.045 if t < 30 else 0.0
-            slow_intro_pen = 0.032 if (t < 35 and sl["has_slow_intro"]) else 0.0
+            promise_gap_pen = max(0.0, 0.42 - effective_opening_hook) * 0.038 if t < 30 else 0.0
+            story_credit = 0.0035 if (t < 30 and is_story_cold_open) else 0.0
+            slow_intro_pen = 0.036 if (t < 35 and sl["has_slow_intro"]) else 0.0
             dead_zone_pen = 0.012 * (1.0 + p.lambda_fatigue) if sl["dead_zone"] else 0.0
             budget_pen = 0.008 if t > p.attention_budget_s else 0.0
             rehook_bonus = 0.008 if (sl["has_rehook"] or sl["has_visual_cue"]) else 0.0
@@ -192,7 +211,8 @@ def simulate_retention_hazard(
                     + dead_zone_pen
                     + budget_pen
                     - rehook_bonus
-                    - evidence_bonus,
+                    - evidence_bonus
+                    - story_credit,
                     0.0005,
                     0.16,
                 )
@@ -274,6 +294,8 @@ def simulate_retention_hazard(
         "avg_percentage_viewed": avd_pct,
         "estimated_avd_s": avd_s,
         "promise_match_0_30": round(promise_match_0_30, 3),
+        "story_cold_open_detected": bool(is_story_cold_open),
+        "story_tension_score": round(story_tension, 3),
         "dead_zone_seconds": sum(1 for sl in slices if sl["dead_zone"]),
         "rehook_count": rehook_count,
         "visual_cue_count": visual_cue_count,

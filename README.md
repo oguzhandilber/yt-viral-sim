@@ -17,15 +17,17 @@ Eğitilebilir **YouTube Viralite Simülasyon Motoru**, **Feed-Context Arena (400
    - **Adversarial Self-Play Turnuvası** ile clickbait tuzaklarını eleyip kazanan paketleri seçer.
 4. **Sim-to-Real Kalibrasyon & Çoklu Kanal MAB (`portfolio`):** YouTube Studio CSV ve native *Test & Compare* A/B sonuçlarıyla persona eşiklerini kalibre eder; Thompson Sampling (`%70 Exploit / %20 Mutate / %10 Explore`), CUSUM kayma dedektörü, Kill-Gate kararları, RPM × Viralite Pareto ve AdSense Blast-Radius koruması sunar.
 
-## Gerçek Veri Doğrulama Sonuçları (10 Kanal · 233 Video · 359 Counterfactual Çift)
+## Gerçek Veri Doğrulama Sonuçları (15 Kanal · 320 Video · 435 Çift · Kilitli 5-Kanal Sınavı)
 
-`@veritasium`, `@3blue1brown`, `@Fireship`, `@mkbhd`, `@kurzgesagt`, `@johnnyharris`, `@aliabdaal`, `@MrBeast`, `@BarisOzcan` ve `@EvrimAgaci` kanallarından çekilen 233 gerçek video üzerinde **sıfır sızıntılı (`train_vids ∩ val_vids = ∅`)** 3 katmanlı benchmark sonuçları:
+10 Geliştirme kanalı (`233` video) üzerinde ablasyonlar koşulup ardından hiç dokunulmamış **5 Kilitli Test Kanalı** (`@CleoAbram`, `@fern-tv`, `@ColdFusion`, `@GrahamStephan`, `@BebarBilim`) üzerinde sıfır-ayar (**Zero-Shot**) sınavı uygulanmıştır:
 
-| Doğrulama Katmanı | Kapsam | Pairwise / Arena Doğruluk | Ek Metrikler |
+| Doğrulama Katmanı | Kapsam | Doğruluk | Ek Metrikler |
 | :--- | :--- | :---: | :--- |
-| **Tier 1: Zamansal Out-of-Time** | `136` eğitim / `97` test videosu (`54` ayrık çift) | **%59.3** (`[0.46, 0.72]`) | Kendall-τ: **0.1099** · Brier: **0.2559** · Regret R²: **0.675** |
-| **Tier 2: Leave-Channel-Out Zero-Shot** | `10` görülmemiş kanal (`359` çift) | **%57.4** micro (**%58.5** macro) | MrBeast **%81.2**, 3Blue1Brown **%70.0**, Barış Özcan **%69.8**, Kurzgesagt **%65.2** |
-| **Tier 3: Gerçek Viral vs. Flop Arena** | `12` birebir vaka (Zero-Shot model + gerçek thumbnail) | **%83.3** (`10 / 12` doğru) | İlk 75sn gerçek VTT transkript retention karşılaştırması dahil |
+| **Dev Ablasyon (Exp 1: Ters-U + Hijyen)** | `10` Dev Kanalı (`344` çift, LCO-CV) | **%62.8** | AUC: **0.684** · Yüksek Güven: **%68.8** · Permütasyon **`p = 0.00332`** |
+| **Dev Ablasyon (Exp 3: Sıfır-Regex ONNX)** | `10` Dev Kanalı (`CLIP + MiniLM` kontrastif) | **%58.1** | AUC: **0.653** · Yüksek Güven: **%67.3** |
+| **5 Kilitli Kanal Final Sınavı** | `5` Görülmemiş Kanal (`91` çift, Zero-Shot) | **%54.9** | Bebar Bilim **%80.0**, ColdFusion **%62.5**, fern **%58.3** |
+| **14 Kanal Genel LCO Benchmark** | `15` Kanal Havuzu (`434` çift, LCO-CV) | **%58.3** micro (**%60.2** macro) | Fireship **%100**, Evrim Ağacı **%77.8**, Kurzgesagt **%73.9**, Veritasium **%62.8** |
+| **Tier 1 Zamansal Out-of-Time** | `188` eğitim / `132` test videosu (`55` çift) | **%56.4** | Brier: **0.2386** · **ECE: 0.0231** |
 
 ## Kurulum & Çalıştırma
 
@@ -62,6 +64,9 @@ uv run yt-sim portfolio
 
 # 8. 3 Katmanlı Sızıntısız Gerçek Viral Video Benchmark (Out-of-Time + Zero-Shot + Transkript)
 uv run yt-sim benchmark --pairs 12
+
+# 9. Bilimsel Ablasyon Deneyleri (Exp 0-5), Permütasyon Testi & 5 Kilitli Kanal Sınavı
+uv run yt-sim experiments
 ```
 
 ## Opsiyonel API Anahtarları

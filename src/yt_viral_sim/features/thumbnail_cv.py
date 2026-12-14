@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -117,11 +118,24 @@ def _visual_fingerprint(rgb_arr: np.ndarray, saliency: np.ndarray) -> np.ndarray
     return fp.astype(np.float32)
 
 
+_THUMB_MEM_CACHE: dict[str, dict[str, Any]] = {}
+_THUMB_CACHE_LOCK = threading.Lock()
+
+
 def extract_thumbnail_features(
     image_path: str | Path | None = None,
     image_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     """Extract CV saliency, 200ms blink-test, contrast, clutter, and 32-dim fingerprint."""
+    cache_key: str | None = None
+    if image_bytes is None and image_path:
+        p_str = str(image_path)
+        with _THUMB_CACHE_LOCK:
+            cached = _THUMB_MEM_CACHE.get(p_str)
+            if cached is not None:
+                return cached
+        cache_key = p_str
+
     img = _load_image(image_path=image_path, image_bytes=image_bytes)
     if img is None:
         return {
@@ -196,7 +210,7 @@ def extract_thumbnail_features(
 
     fp = _visual_fingerprint(rgb, sal_map)
 
-    return {
+    res = {
         "has_image": True,
         "features": {
             "thumb_rms_contrast": round(rms_contrast, 4),
@@ -217,6 +231,11 @@ def extract_thumbnail_features(
         "fingerprint": fp,
         "saliency_map": sal_map,
     }
+    if cache_key:
+        with _THUMB_CACHE_LOCK:
+            if len(_THUMB_MEM_CACHE) < 1500:
+                _THUMB_MEM_CACHE[cache_key] = res
+    return res
 
 
 def render_saliency_overlay_b64(
