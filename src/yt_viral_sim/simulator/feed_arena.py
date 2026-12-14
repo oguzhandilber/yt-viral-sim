@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from yt_viral_sim.db.store import DuckDBStore
+from yt_viral_sim.features.external_demand import ExternalDemandClient
 from yt_viral_sim.features.thumbnail_cv import render_saliency_overlay_b64
 from yt_viral_sim.models.pairwise_ranker import PairwiseViralityRanker
 from yt_viral_sim.simulator.personas import get_calibrated_personas
@@ -89,6 +90,7 @@ def simulate_feed_arena(
         duration_s=duration_s,
         image_path=image_path,
         image_bytes=image_bytes,
+        live_external_demand=include_heatmap,
     )
     cand_feats = cand_scored["diagnostics"]["features"]
     cand_saccade = _saccade_salience(cand_feats)
@@ -101,6 +103,16 @@ def simulate_feed_arena(
             fmt=comp.get("format") or fmt,
             duration_s=float(comp.get("duration_s") or 600.0),
             image_path=comp.get("thumbnail_path") or None,
+            precomputed_ocr={
+                "ocr_text": comp.get("ocr_text", ""),
+                "ocr_word_count": comp.get("ocr_word_count", 0),
+                "ocr_area_ratio": comp.get("ocr_area_ratio", 0.0),
+            },
+            precomputed_demand={
+                "ext_wiki_entity": comp.get("ext_wiki_entity", ""),
+                "ext_wiki_log_tam": comp.get("ext_wiki_log_tam", 0.0),
+                "ext_wiki_trend_spike": comp.get("ext_wiki_trend_spike", 0.0),
+            },
         )
         comp_feats = sc["diagnostics"]["features"]
         comp_scored_list.append(
@@ -223,6 +235,12 @@ def simulate_feed_arena(
         for c in comp_scored_list
     ]
 
+    ext_dem = dict(cand_scored["diagnostics"].get("external_demand") or {})
+    if include_heatmap:
+        lang = "tr" if niche.startswith("turkish") or any(c in title for c in "ğüşöçıİĞÜŞÖÇ") else "en"
+        yt_sug = ExternalDemandClient.get().fetch_yt_autocomplete_demand(title, lang=lang)
+        ext_dem["yt_autocomplete"] = yt_sug
+
     return {
         "title": title,
         "niche": niche,
@@ -236,6 +254,8 @@ def simulate_feed_arena(
         "utility": cand_scored["utility"],
         "confidence": cand_scored.get("confidence", {"tier": "MODERATE", "label_tr": "Orta Güven", "color": "amber"}),
         "attribution": cand_scored.get("attribution", {}),
+        "ocr": cand_scored["diagnostics"].get("ocr", {}),
+        "external_demand": ext_dem,
         "saccade_rank": saccade_rank,
         "foveal_capture_prob": round(foveal_capture_prob * 100, 1),
         "blink_test": {

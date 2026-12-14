@@ -12,11 +12,16 @@ from rich.table import Table
 
 from yt_viral_sim.config import SAMPLES_DIR, ensure_dirs
 from yt_viral_sim.db.store import DuckDBStore
+from yt_viral_sim.features.external_demand import ExternalDemandClient
+from yt_viral_sim.features.thumbnail_ocr import ThumbnailOCREngine, compute_ocr_title_info_gain
+from yt_viral_sim.features.vlm_judge import judge_package_pair
+from yt_viral_sim.miner.backfill import backfill_v1_signals
 from yt_viral_sim.miner.outlier import build_counterfactual_pairs
 from yt_viral_sim.miner.youtube_miner import mine_channel, mine_seed_niche
 from yt_viral_sim.models.benchmark import run_viral_benchmark
 from yt_viral_sim.models.calibration import calibrate_from_studio
 from yt_viral_sim.models.experiments import run_ablation_and_locked_exam
+from yt_viral_sim.models.heatmap_retention import CrowdHeatmapRetentionModel
 from yt_viral_sim.models.evaluator import train_and_evaluate
 from yt_viral_sim.portfolio.bandit import evaluate_portfolio_bandit
 from yt_viral_sim.portfolio.pareto import compute_pareto_frontier
@@ -355,6 +360,90 @@ def experiments() -> None:
                 f"Yüksek Güven Acc: [bold yellow]%{lf['high_conf_acc']*100:.1f}[/bold yellow] | "
                 f"Vaka Testi: %{lf['case_studies_accuracy']*100:.1f}"
             )
+    finally:
+        store.close()
+
+
+@app.command("backfill-v1")
+def backfill_v1(
+    no_ocr: bool = typer.Option(False, help="Skip RapidOCR"),
+    no_wiki: bool = typer.Option(False, help="Skip Wikipedia historical demand"),
+    no_heatmaps: bool = typer.Option(False, help="Skip YouTube heatmap mining"),
+) -> None:
+    """Backfill RapidOCR, pre-upload Wikipedia demand, and YouTube crowd heatmaps into DuckDB."""
+    store = DuckDBStore()
+    try:
+        res = backfill_v1_signals(
+            store, run_ocr=not no_ocr, run_wiki=not no_wiki, run_heatmaps=not no_heatmaps
+        )
+        console.print(f"[bold green]v1 Backfill Tamamlandı:[/bold green] {res}")
+    finally:
+        store.close()
+
+
+@app.command("heatmap-train")
+def heatmap_train() -> None:
+    """Train supervised Crowd-Heatmap Retention model on real Most-Replayed YouTube curves."""
+    store = DuckDBStore()
+    try:
+        m = CrowdHeatmapRetentionModel()
+        cv = m.fit_and_evaluate(store)
+        console.print(f"[bold green]Crowd-Heatmap Retention Model LCO-CV:[/bold green] {cv}")
+    finally:
+        store.close()
+
+
+@app.command()
+def demand(
+    topic: str = typer.Option(..., help="Topic or candidate title"),
+    lang: str = typer.Option("en", help="Language (en or tr)"),
+) -> None:
+    """Inspect live YouTube Autocomplete & Wikipedia TAM external demand signals."""
+    cli = ExternalDemandClient.get()
+    yt = cli.fetch_yt_autocomplete_demand(topic, lang=lang)
+    wk = cli.fetch_wiki_historical_demand(topic, lang=lang)
+    console.print(f"[bold cyan]Arama Kökü:[/bold cyan] {yt['query']}")
+    console.print(f"[bold green]YouTube Autocomplete ({yt['suggestion_count']} öneri · Skor {yt['demand_score']}):[/bold green] {yt['suggestions']}")
+    console.print(f"[bold yellow]Wikipedia TAM:[/bold yellow] {wk}")
+
+
+@app.command("vlm-judge")
+def vlm_judge_cmd(
+    title_a: str = typer.Option(..., help="Variant A title"),
+    title_b: str = typer.Option(..., help="Variant B title"),
+    thumb_a: Optional[Path] = typer.Option(None, help="Optional Variant A thumbnail"),
+    thumb_b: Optional[Path] = typer.Option(None, help="Optional Variant B thumbnail"),
+    niche: str = typer.Option("tech_ai", help="Target niche"),
+) -> None:
+    """Run Position-Swapped Pairwise VLM/Ollama Packaging Judge comparing Variant A vs B."""
+    store = DuckDBStore()
+    try:
+        ar_a = simulate_feed_arena(store, title_a, niche=niche, image_path=str(thumb_a) if thumb_a else None, include_heatmap=True)
+        ar_b = simulate_feed_arena(store, title_b, niche=niche, image_path=str(thumb_b) if thumb_b else None, include_heatmap=True)
+        pkg_a = {
+            "title": title_a,
+            "image_path": str(thumb_a) if thumb_a else None,
+            "ocr_text": ar_a["ocr"].get("ocr_text", ""),
+            "ocr_info_gain": ar_a["ocr"].get("ocr_title_info_gain", 0.0),
+            "blink_pct": ar_a["blink_test"].get("convergence_pct", 50.0),
+            "wiki_tam": ar_a["external_demand"].get("ext_wiki_log_tam", 0.0),
+            "ranker_utility": ar_a["utility"],
+            "regret_pct": ar_a["regret_risk_pct"],
+        }
+        pkg_b = {
+            "title": title_b,
+            "image_path": str(thumb_b) if thumb_b else None,
+            "ocr_text": ar_b["ocr"].get("ocr_text", ""),
+            "ocr_info_gain": ar_b["ocr"].get("ocr_title_info_gain", 0.0),
+            "blink_pct": ar_b["blink_test"].get("convergence_pct", 50.0),
+            "wiki_tam": ar_b["external_demand"].get("ext_wiki_log_tam", 0.0),
+            "ranker_utility": ar_b["utility"],
+            "regret_pct": ar_b["regret_risk_pct"],
+        }
+        res = judge_package_pair(pkg_a, pkg_b, niche=niche)
+        console.print(f"[bold cyan]Hakem Motoru:[/bold cyan] {res['judge_backend']} | Pozisyon Tutarlı: {res['position_consistent']}")
+        console.print(f"[bold green]Kazanan: {res['winner']} (P(A>B) = %{res['prob_a_wins']*100:.1f})[/bold green]")
+        console.print(f"Gerekçe: {res['reasoning_tr']}")
     finally:
         store.close()
 

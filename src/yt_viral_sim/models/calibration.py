@@ -16,30 +16,71 @@ from yt_viral_sim.models.evaluator import train_and_evaluate
 from yt_viral_sim.models.pairwise_ranker import PairwiseViralityRanker
 
 
+def _parse_duration_to_seconds(val: str | float | None) -> float:
+    if val is None or val == "":
+        return 0.0
+    s = str(val).strip()
+    if ":" in s:
+        parts = [float(p) for p in s.split(":")]
+        if len(parts) == 2:
+            return parts[0] * 60.0 + parts[1]
+        if len(parts) == 3:
+            return parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+def _parse_pct(val: str | float | None) -> float:
+    if val is None or val == "":
+        return 0.0
+    s = str(val).strip().replace("%", "").replace(",", ".")
+    try:
+        num = float(s)
+        return num / 100.0 if num > 1.0 else num
+    except ValueError:
+        return 0.0
+
+
 def import_studio_csv(store: DuckDBStore, csv_path: Path | str) -> list[dict[str, Any]]:
-    """Parse YouTube Studio Analytics CSV and upsert into DuckDB."""
+    """Parse both compact Studio CSV and official YouTube Studio 'Table data.csv' exports."""
     p = Path(csv_path)
     rows: list[dict[str, Any]] = []
-    with p.open("r", encoding="utf-8") as f:
+    with p.open("r", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
-        for r in reader:
+        for idx, r in enumerate(reader):
+            vid = (r.get("video_id") or r.get("Content") or "").strip()
+            if not vid or vid.lower() == "total":
+                continue
+            title = (r.get("title") or r.get("Video title") or "").strip()
+            impr = int(float((r.get("impressions") or r.get("Impressions") or 0) or 0))
+            browse_ctr = _parse_pct(r.get("browse_ctr") or r.get("Impressions click-through rate (%)"))
+            avd_s = _parse_duration_to_seconds(r.get("avg_view_duration_s") or r.get("Average view duration"))
+            dur_s = _parse_duration_to_seconds(r.get("duration_s") or r.get("Duration") or 600.0)
+            views_val = int(float((r.get("views_72h") or r.get("Views") or 0) or 0))
+            rpm_val = float((r.get("rpm_usd") or r.get("RPM (USD)") or 0.0) or 0.0)
+            ret30 = _parse_pct(r.get("retention_30s"))
+            if ret30 == 0.0 and dur_s > 0 and avd_s > 0:
+                ret30 = min(0.95, max(0.25, (avd_s / dur_s) * 1.15))
+
             rows.append(
                 {
-                    "video_id": r["video_id"].strip(),
-                    "channel_name": r.get("channel_name", "").strip(),
-                    "title": r.get("title", "").strip(),
-                    "niche": r.get("niche", "general").strip(),
-                    "format": r.get("format", "long_form").strip(),
-                    "impressions": int(float(r.get("impressions") or 0)),
-                    "browse_ctr": float(r.get("browse_ctr") or 0.0),
-                    "suggested_ctr": float(r.get("suggested_ctr") or 0.0),
-                    "avd_s": float(r.get("avg_view_duration_s") or 0.0),
-                    "duration_s": float(r.get("duration_s") or 0.0),
-                    "retention_30s": float(r.get("retention_30s") or 0.0),
-                    "like_rate": float(r.get("like_rate") or 0.0),
-                    "subs_per_1k": float(r.get("subs_per_1k") or 0.0),
-                    "rpm_usd": float(r.get("rpm_usd") or 0.0),
-                    "views_72h": int(float(r.get("views_72h") or 0)),
+                    "video_id": vid or f"studio_{idx}",
+                    "channel_name": (r.get("channel_name") or "YouTube Studio Import").strip(),
+                    "title": title,
+                    "niche": (r.get("niche") or "general").strip(),
+                    "format": (r.get("format") or ("shorts" if 0 < dur_s <= 65 else "long_form")).strip(),
+                    "impressions": impr,
+                    "browse_ctr": round(browse_ctr, 4),
+                    "suggested_ctr": _parse_pct(r.get("suggested_ctr")),
+                    "avd_s": round(avd_s, 1),
+                    "duration_s": round(dur_s, 1),
+                    "retention_30s": round(ret30, 4),
+                    "like_rate": _parse_pct(r.get("like_rate")),
+                    "subs_per_1k": float((r.get("subs_per_1k") or 0.0) or 0.0),
+                    "rpm_usd": rpm_val,
+                    "views_72h": views_val,
                 }
             )
     store.upsert_studio_telemetry(rows)

@@ -95,10 +95,20 @@ function renderArenaResult(data) {
     $("arena-ab-banner").innerHTML = "";
   }
 
+  const ocrInfo = a.ocr || {};
+  const extDem = a.external_demand || {};
+  const ytSug = (extDem.yt_autocomplete || {}).suggestions || [];
+
   $("arena-alerts").innerHTML =
     `<div class="alert-item" style="border-left-color:var(--${a.confidence?.color || "amber"})">
        <strong>Tahmin Güven Katmanı:</strong> <span class="tag ${a.confidence?.tier === "HIGH_CONFIDENCE" ? "SCALE" : "PROBE"}">${a.confidence?.label_tr || "Orta Güven"}</span>
        ${a.attribution ? ` · Katkılar → Görsel: <b>${a.attribution.visual_packaging}</b> | Başlık/TAM: <b>${a.attribution.title_tam}</b> | Süre Uyumu: <b>${a.attribution.duration_fit}</b> | Yenilik: <b>${a.attribution.novelty_crowding}</b>` : ""}
+     </div>
+     <div class="alert-item" style="border-left-color:var(--purple)">
+       <strong>Thumbnail OCR &amp; Dış Talep:</strong>
+       Okunan Metin: <code>${ocrInfo.ocr_text || "(yok)"}</code> (${ocrInfo.ocr_word_count || 0} kelime · Bilgi Kazancı: <b>${ocrInfo.ocr_title_info_gain ?? 0}</b>) ·
+       Wiki TAM: <b>${extDem.wiki_entity || "-"}</b> (log=${extDem.ext_wiki_log_tam ?? 0}) ·
+       YT Autocomplete: <b>${ytSug.slice(0, 3).join(", ") || "-"}</b>
      </div>` +
     a.alerts.map((al) => `<div class="alert-item">${al}</div>`).join("");
 
@@ -254,11 +264,12 @@ async function runRetention() {
     const r = res.retention;
     const d = res.comment_debate;
 
+    const hmPred = r.crowd_heatmap_prediction;
     $("ret-metrics").innerHTML = `
-      <div class="metric-box"><div class="metric-label">30sn Retention</div><div class="metric-val" style="color:var(--green)">%${r.retention_30s_pct}</div><div class="metric-sub">3sn ScrollStop: %${r.retention_3s_pct}</div></div>
+      <div class="metric-box"><div class="metric-label">30sn Retention</div><div class="metric-val" style="color:var(--green)">%${r.retention_30s_pct}</div><div class="metric-sub">3sn ScrollStop: %${r.retention_30s_pct ? r.retention_3s_pct : 0}</div></div>
       <div class="metric-box"><div class="metric-label">Ort. İzlenme</div><div class="metric-val" style="color:var(--accent-2)">%${r.avg_percentage_viewed}</div><div class="metric-sub">${r.estimated_avd_s}sn / ${r.duration_s}sn</div></div>
-      <div class="metric-box"><div class="metric-label">Vaat-Ödül Eşleşmesi</div><div class="metric-val">${(r.promise_match_0_30 * 100).toFixed(0)}%</div><div class="metric-sub">Dead-Zone: ${r.dead_zone_seconds}sn</div></div>
-      <div class="metric-box"><div class="metric-label">Yorum Hızı / 1k</div><div class="metric-val" style="color:var(--purple)">${d.predicted_comments_per_1k}</div><div class="metric-sub">${d.velocity_tier}</div></div>
+      <div class="metric-box"><div class="metric-label">Vaat-Ödül Eşleşmesi</div><div class="metric-val">${(r.promise_match_0_30 * 100).toFixed(0)}%</div><div class="metric-sub">Hikâye Açılışı: ${r.story_cold_open_detected ? "EVET" : "HAYIR"} · Dead-Zone: ${r.dead_zone_seconds}sn</div></div>
+      <div class="metric-box"><div class="metric-label">Crowd-Heatmap Tahmini</div><div class="metric-val" style="color:var(--purple)">${hmPred ? "%" + hmPred.predicted_crowd_sustained_pct : d.predicted_comments_per_1k + "/1k"}</div><div class="metric-sub">${hmPred ? `Erken: %${hmPred.predicted_crowd_early_pct} · Yorum: ${d.predicted_comments_per_1k}/1k` : d.velocity_tier}</div></div>
     `;
 
     renderRetentionChart(r);
@@ -456,6 +467,25 @@ window.addEventListener("DOMContentLoaded", async () => {
   await loadHeaderAndNiches();
 
   $("btn-run-arena").addEventListener("click", runArena);
+  $("btn-vlm-judge").addEventListener("click", async () => {
+    const btn = $("btn-vlm-judge");
+    btn.disabled = true;
+    try {
+      const fd = new FormData();
+      fd.append("title_a", $("arena-title-a").value);
+      fd.append("title_b", $("arena-title-b").value || "Generic Overview Guide");
+      fd.append("niche", $("arena-niche").value);
+      fd.append("sample_video_id", $("arena-sample-vid").value);
+      const file = $("arena-thumb-file").files[0];
+      if (file) fd.append("thumbnail_a", file);
+      const res = await api("/api/vlm/judge", { method: "POST", body: fd });
+      $("arena-ab-banner").innerHTML = `<div class="alert-item" style="border-left-color:var(--green)">
+        <strong>Hakem (${res.judge_backend}):</strong> Kazanan <b>${res.winner}</b> (P(A&gt;B)=%${(res.prob_a_wins * 100).toFixed(1)} · Pozisyon Tutarlı: ${res.position_consistent ? "EVET" : "HAYIR"}) — ${res.reasoning_tr}
+      </div>`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
   $("toggle-heatmap").addEventListener("change", renderArenaGrid);
   $("btn-run-ret").addEventListener("click", runRetention);
   $("btn-run-tourn").addEventListener("click", runTournament);
@@ -539,12 +569,13 @@ function renderExperimentsSection(rep) {
   const p = rep.permutation_test || {};
   const lf = rep.locked_final_exam || {};
   const ret = rep.retention_vtt_ablation || {};
+  const hm = rep.heatmap_retention_cv || {};
   $("exp-summary-wrap").innerHTML = `
     <div class="metrics-row">
       <div class="metric-box"><div class="metric-label">Permütasyon p-value</div><div class="metric-val" style="color:var(--green)">${p.p_value ?? "--"}</div><div class="metric-sub">${p.n_permutations || 0} rastgele permütasyon</div></div>
       <div class="metric-box"><div class="metric-label">5 Kilitli Kanal (Zero-Shot)</div><div class="metric-val" style="color:var(--accent-2)">${lf.micro_accuracy != null ? "%" + (lf.micro_accuracy * 100).toFixed(1) : "--"}</div><div class="metric-sub">${lf.n_pairs || 0} görülmemiş çift · AUC ${lf.auc_roc ?? "--"}</div></div>
       <div class="metric-box"><div class="metric-label">Kilitli Yüksek Güven</div><div class="metric-val" style="color:var(--green)">${lf.high_conf_acc != null ? "%" + (lf.high_conf_acc * 100).toFixed(1) : "--"}</div><div class="metric-sub">Kapsam: ${lf.high_conf_coverage != null ? "%" + (lf.high_conf_coverage * 100).toFixed(0) : "--"} · Vaka: ${lf.case_studies_accuracy != null ? "%" + (lf.case_studies_accuracy * 100).toFixed(1) : "--"}</div></div>
-      <div class="metric-box"><div class="metric-label">VTT Hikâye Retention</div><div class="metric-val" style="color:var(--purple)">${ret.new_story_semantic_win_rate != null ? "%" + (ret.new_story_semantic_win_rate * 100).toFixed(1) : "--"}</div><div class="metric-sub">Eski Leksikal: ${ret.old_lexical_win_rate != null ? "%" + (ret.old_lexical_win_rate * 100).toFixed(1) : "--"}</div></div>
+      <div class="metric-box"><div class="metric-label">Crowd-Heatmap LCO CV</div><div class="metric-val" style="color:var(--purple)">${hm.lco_pearson_r != null ? "r=" + hm.lco_pearson_r : (ret.new_story_semantic_win_rate != null ? "%" + (ret.new_story_semantic_win_rate * 100).toFixed(1) : "--")}</div><div class="metric-sub">${hm.n_heatmap_videos ? `${hm.n_heatmap_videos} video · MAE ${hm.lco_sustained_mae} · PW %${((hm.within_channel_pairwise_acc||0)*100).toFixed(0)}` : "Heatmap verisi"}</div></div>
     </div>`;
 
   $("exp-table-wrap").innerHTML = `

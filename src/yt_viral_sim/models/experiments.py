@@ -16,6 +16,7 @@ from yt_viral_sim.config import ABLATION_RESULTS_PATH, LOCKED_TEST_HANDLES, ensu
 from yt_viral_sim.db.store import DuckDBStore
 from yt_viral_sim.miner.outlier import build_counterfactual_pairs
 from yt_viral_sim.models.evaluator import compute_ece
+from yt_viral_sim.models.heatmap_retention import CrowdHeatmapRetentionModel
 from yt_viral_sim.models.pairwise_ranker import PairwiseViralityRanker
 from yt_viral_sim.simulator.feed_arena import simulate_feed_arena
 from yt_viral_sim.simulator.retention_hazard import simulate_retention_hazard
@@ -130,6 +131,16 @@ def _run_dev_lco(
                     video_id=vp["video_id"],
                     channel_id=vp["channel_id"],
                     spoken_hook=vp.get("spoken_hook") or "",
+                    precomputed_ocr={
+                        "ocr_text": vp.get("ocr_text", ""),
+                        "ocr_word_count": vp.get("ocr_word_count", 0),
+                        "ocr_area_ratio": vp.get("ocr_area_ratio", 0.0),
+                    },
+                    precomputed_demand={
+                        "ext_wiki_entity": vp.get("ext_wiki_entity", ""),
+                        "ext_wiki_log_tam": vp.get("ext_wiki_log_tam", 0.0),
+                        "ext_wiki_trend_spike": vp.get("ext_wiki_trend_spike", 0.0),
+                    },
                 )
                 vec_n, _ = ranker.pipeline.extract_vector(
                     title=vn["title"],
@@ -140,6 +151,16 @@ def _run_dev_lco(
                     video_id=vn["video_id"],
                     channel_id=vn["channel_id"],
                     spoken_hook=vn.get("spoken_hook") or "",
+                    precomputed_ocr={
+                        "ocr_text": vn.get("ocr_text", ""),
+                        "ocr_word_count": vn.get("ocr_word_count", 0),
+                        "ocr_area_ratio": vn.get("ocr_area_ratio", 0.0),
+                    },
+                    precomputed_demand={
+                        "ext_wiki_entity": vn.get("ext_wiki_entity", ""),
+                        "ext_wiki_log_tam": vn.get("ext_wiki_log_tam", 0.0),
+                        "ext_wiki_trend_spike": vn.get("ext_wiki_trend_spike", 0.0),
+                    },
                 )
                 prob = ranker.predict_pair_prob(vec_p, vec_n)
                 eval_pairs.append(p)
@@ -264,7 +285,7 @@ def run_ablation_and_locked_exam(
     dev_map = {v["video_id"]: v for v in dev_videos}
     experiments: list[dict[str, Any]] = []
 
-    # Exp 0: Old v1 Baseline (no ONNX, monotonic duration, raw labels, noisy context)
+    # Exp 0: Old v0 Baseline (no ONNX, monotonic duration, raw labels, noisy context)
     s0, _, _, _ = _run_dev_lco(
         dev_videos,
         dev_pairs_raw,
@@ -273,9 +294,9 @@ def run_ablation_and_locked_exam(
         use_nested_cv=False,
         disable_onnx=True,
     )
-    experiments.append({"id": "Exp 0", "name": "v1 Baseline (El Yapımı + Monoton Süre)", **s0})
+    experiments.append({"id": "Exp 0", "name": "v0 Baseline (El Yapımı + Monoton Süre)", **s0})
 
-    # Exp 1: Clean <7g Labels + Inverted-U Duration + Pruned Core (Zero ONNX)
+    # Exp 1: Clean <7g Labels + Symmetric Inverted-U Duration + Pruned Core
     groups_1 = ("cv_compact", "text_compact", "duration_physics")
     s1, _, _, _ = _run_dev_lco(
         dev_videos,
@@ -287,8 +308,8 @@ def run_ablation_and_locked_exam(
     )
     experiments.append({"id": "Exp 1", "name": "+ Etiket Hijyeni (<7g) & Ters-U Süre Fiziği", **s1})
 
-    # Exp 2: Raw 21-d ONNX Probes (demonstrates collinear overfitting when unpruned!)
-    groups_2 = ("cv_compact", "text_compact", "duration_physics", "clip_visual", "multilingual_title")
+    # Exp 2: + Real RapidOCR Thumbnail Text & Non-Redundant Info Gain
+    groups_2 = ("cv_compact", "text_compact", "duration_physics", "ocr_visual")
     s2, _, _, _ = _run_dev_lco(
         dev_videos,
         dev_pairs_clean,
@@ -297,10 +318,10 @@ def run_ablation_and_locked_exam(
         use_nested_cv=False,
         disable_onnx=False,
     )
-    experiments.append({"id": "Exp 2", "name": "Ham 21-d ONNX Probları [Overfit Kontrolü]", **s2})
+    experiments.append({"id": "Exp 2", "name": "+ RapidOCR Thumbnail Metin & Bilgi Kazancı", **s2})
 
-    # Exp 3: Zero-Keyword-Regex + Contrastive Semantic ONNX Axes (CLIP + Multilingual MiniLM)
-    groups_3 = ("cv_compact", "text_zero_regex", "duration_physics", "semantic_contrastive")
+    # Exp 3: + Zero-Leakage Pre-Upload Wikipedia TAM & Trend Spike
+    groups_3 = ("cv_compact", "text_compact", "duration_physics", "ocr_visual", "external_demand")
     s3, _, _, _ = _run_dev_lco(
         dev_videos,
         dev_pairs_clean,
@@ -309,11 +330,22 @@ def run_ablation_and_locked_exam(
         use_nested_cv=False,
         disable_onnx=False,
     )
-    experiments.append({"id": "Exp 3", "name": "Sıfır-Regex Kontrastif Semantik (CLIP + MiniLM)", **s3})
+    experiments.append({"id": "Exp 3", "name": "+ Tarihsel Dış Talep (Wiki TAM & Trend)", **s3})
 
-    # Exp 4: Compact Hybrid + Contrastive ONNX + Nested-CV + Monotonic Temperature Scaling
-    groups_4 = ("cv_compact", "text_compact", "duration_physics", "semantic_contrastive")
-    s4, dev_eval_pairs, dev_eval_probs, dev_per_ch = _run_dev_lco(
+    # Exp 4: + Contrastive Multilingual MiniLM Semantics
+    groups_4 = ("cv_compact", "text_compact", "duration_physics", "ocr_visual", "external_demand", "semantic_contrastive")
+    s4, _, _, _ = _run_dev_lco(
+        dev_videos,
+        dev_pairs_clean,
+        feature_groups=groups_4,
+        objective_mode="bt_only",
+        use_nested_cv=False,
+        disable_onnx=False,
+    )
+    experiments.append({"id": "Exp 4", "name": "+ Kontrastif Çok Dilli MiniLM Semantiği", **s4})
+
+    # Exp 5: Full v1 Pruned Multimodal + External Demand + Nested-CV Monotonic Ensemble
+    s5, dev_eval_pairs, dev_eval_probs, dev_per_ch = _run_dev_lco(
         dev_videos,
         dev_pairs_clean,
         feature_groups=groups_4,
@@ -321,39 +353,27 @@ def run_ablation_and_locked_exam(
         use_nested_cv=True,
         disable_onnx=False,
     )
-    experiments.append({"id": "Exp 4", "name": "Hibrit Kontrastif ONNX + Nested-CV Kalibre Ensemble", **s4})
+    experiments.append({"id": "Exp 5", "name": "v1 Tam Sistem (Nested-CV Kalibre Ensemble)", **s5})
 
-    # Exp 5: + Spoken VTT Opening Hook Semantics (tested strictly on VTT-available subset, zero availability leak)
-    has_hook = lambda p, vm: (
-        len((vm[p["pos_video_id"]].get("spoken_hook") or "").split()) >= 12
-        and len((vm[p["neg_video_id"]].get("spoken_hook") or "").split()) >= 12
-    )
-    groups_5 = ("cv_compact", "text_compact", "duration_physics", "semantic_contrastive", "spoken_hook")
-    s5, _, _, _ = _run_dev_lco(
-        dev_videos,
-        dev_pairs_clean,
-        feature_groups=groups_5,
-        objective_mode="bt_only",
-        use_nested_cv=False,
-        disable_onnx=False,
-        pair_filter_fn=has_hook,
-    )
-    experiments.append({"id": "Exp 5", "name": "+ Gerçek VTT Konuşma Açılışı [VTT Alt Küme]", **s5})
-
-    # Select winning Dev configuration strictly from Dev LCO (Exp 1, Exp 3, Exp 4)
+    # Select winning Dev configuration strictly from Dev LCO (Exp 1..5)
     cand_models = [
-        ("Exp 1", groups_1, "bt_only", False, True, 0.6 * s1["auc_roc"] + 0.4 * s1["micro_accuracy"] - 0.3 * s1["brier_score"]),
-        ("Exp 3", groups_3, "bt_only", False, False, 0.6 * s3["auc_roc"] + 0.4 * s3["micro_accuracy"] - 0.3 * s3["brier_score"]),
-        ("Exp 4", groups_4, "ensemble", True, False, 0.6 * s4["auc_roc"] + 0.4 * s4["micro_accuracy"] - 0.3 * s4["brier_score"]),
+        ("Exp 1", groups_1, "bt_only", False, True, s1),
+        ("Exp 2", groups_2, "bt_only", False, False, s2),
+        ("Exp 3", groups_3, "bt_only", False, False, s3),
+        ("Exp 4", groups_4, "bt_only", False, False, s4),
+        ("Exp 5", groups_4, "ensemble", True, False, s5),
     ]
-    winner_id, best_groups, winner_obj, winner_nested, winner_no_onnx, _ = max(cand_models, key=lambda x: x[5])
-    if winner_id == "Exp 1":
+    winner_id, best_groups, winner_obj, winner_nested, winner_no_onnx, _ = max(
+        cand_models, key=lambda x: 0.6 * x[5]["auc_roc"] + 0.4 * x[5]["micro_accuracy"] - 0.3 * x[5]["brier_score"]
+    )
+    if winner_id != "Exp 5":
         _, dev_eval_pairs, dev_eval_probs, dev_per_ch = _run_dev_lco(
-            dev_videos, dev_pairs_clean, feature_groups=best_groups, objective_mode=winner_obj, use_nested_cv=winner_nested, disable_onnx=winner_no_onnx
-        )
-    elif winner_id == "Exp 3":
-        _, dev_eval_pairs, dev_eval_probs, dev_per_ch = _run_dev_lco(
-            dev_videos, dev_pairs_clean, feature_groups=best_groups, objective_mode=winner_obj, use_nested_cv=winner_nested, disable_onnx=winner_no_onnx
+            dev_videos,
+            dev_pairs_clean,
+            feature_groups=best_groups,
+            objective_mode=winner_obj,
+            use_nested_cv=winner_nested,
+            disable_onnx=winner_no_onnx,
         )
     perm_res = _permutation_test(dev_eval_probs, n_perms=300)
 
@@ -378,12 +398,16 @@ def run_ablation_and_locked_exam(
                 duration_s=float(vp.get("duration_s") or 600.0),
                 image_path=vp.get("thumbnail_path") or None,
                 video_id=vp["video_id"], channel_id=vp["channel_id"],
+                precomputed_ocr={"ocr_text": vp.get("ocr_text", ""), "ocr_word_count": vp.get("ocr_word_count", 0), "ocr_area_ratio": vp.get("ocr_area_ratio", 0.0)},
+                precomputed_demand={"ext_wiki_entity": vp.get("ext_wiki_entity", ""), "ext_wiki_log_tam": vp.get("ext_wiki_log_tam", 0.0), "ext_wiki_trend_spike": vp.get("ext_wiki_trend_spike", 0.0)},
             )
             vec_n, _ = frozen_ranker.pipeline.extract_vector(
                 title=vn["title"], niche=vn["niche"], fmt=vn["format"],
                 duration_s=float(vn.get("duration_s") or 600.0),
                 image_path=vn.get("thumbnail_path") or None,
                 video_id=vn["video_id"], channel_id=vn["channel_id"],
+                precomputed_ocr={"ocr_text": vn.get("ocr_text", ""), "ocr_word_count": vn.get("ocr_word_count", 0), "ocr_area_ratio": vn.get("ocr_area_ratio", 0.0)},
+                precomputed_demand={"ext_wiki_entity": vn.get("ext_wiki_entity", ""), "ext_wiki_log_tam": vn.get("ext_wiki_log_tam", 0.0), "ext_wiki_trend_spike": vn.get("ext_wiki_trend_spike", 0.0)},
             )
             prob = frozen_ranker.predict_pair_prob(vec_p, vec_n)
             l_probs.append(prob)
@@ -415,8 +439,18 @@ def run_ablation_and_locked_exam(
                 vv, ff = grp_s[idx_pair[0]], grp_s[idx_pair[1]]
                 av = simulate_feed_arena(store, vv["title"], vv["niche"], vv["format"], float(vv.get("duration_s") or 600.0), vv.get("thumbnail_path") or None, ranker=frozen_ranker, include_heatmap=False)
                 af = simulate_feed_arena(store, ff["title"], ff["niche"], ff["format"], float(ff.get("duration_s") or 600.0), ff.get("thumbnail_path") or None, ranker=frozen_ranker, include_heatmap=False)
-                vp_vec, _ = frozen_ranker.pipeline.extract_vector(vv["title"], vv["niche"], vv["format"], float(vv.get("duration_s") or 600.0), vv.get("thumbnail_path") or None, video_id=vv["video_id"])
-                fn_vec, _ = frozen_ranker.pipeline.extract_vector(ff["title"], ff["niche"], ff["format"], float(ff.get("duration_s") or 600.0), ff.get("thumbnail_path") or None, video_id=ff["video_id"])
+                vp_vec, _ = frozen_ranker.pipeline.extract_vector(
+                    vv["title"], vv["niche"], vv["format"], float(vv.get("duration_s") or 600.0),
+                    vv.get("thumbnail_path") or None, video_id=vv["video_id"], channel_id=vv["channel_id"],
+                    precomputed_ocr={"ocr_text": vv.get("ocr_text", ""), "ocr_word_count": vv.get("ocr_word_count", 0), "ocr_area_ratio": vv.get("ocr_area_ratio", 0.0)},
+                    precomputed_demand={"ext_wiki_entity": vv.get("ext_wiki_entity", ""), "ext_wiki_log_tam": vv.get("ext_wiki_log_tam", 0.0), "ext_wiki_trend_spike": vv.get("ext_wiki_trend_spike", 0.0)},
+                )
+                fn_vec, _ = frozen_ranker.pipeline.extract_vector(
+                    ff["title"], ff["niche"], ff["format"], float(ff.get("duration_s") or 600.0),
+                    ff.get("thumbnail_path") or None, video_id=ff["video_id"], channel_id=ff["channel_id"],
+                    precomputed_ocr={"ocr_text": ff.get("ocr_text", ""), "ocr_word_count": ff.get("ocr_word_count", 0), "ocr_area_ratio": ff.get("ocr_area_ratio", 0.0)},
+                    precomputed_demand={"ext_wiki_entity": ff.get("ext_wiki_entity", ""), "ext_wiki_log_tam": ff.get("ext_wiki_log_tam", 0.0), "ext_wiki_trend_spike": ff.get("ext_wiki_trend_spike", 0.0)},
+                )
                 det = frozen_ranker.predict_pair_detail(vp_vec, fn_vec)
                 locked_cases.append(
                     {
@@ -449,6 +483,8 @@ def run_ablation_and_locked_exam(
         }
 
     ret_ablation = _evaluate_retention_before_after(all_videos, all_pairs_clean)
+    hm_loaded = CrowdHeatmapRetentionModel.load()
+    heatmap_cv = hm_loaded.cv_metrics if hm_loaded is not None else {}
 
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -458,9 +494,11 @@ def run_ablation_and_locked_exam(
             "n_pairs_raw": len(dev_pairs_raw),
             "n_pairs_clean": len(dev_pairs_clean),
         },
+        "winning_dev_config": {"id": winner_id, "feature_groups": list(best_groups), "objective": winner_obj},
         "ablations": experiments,
         "permutation_test": perm_res,
         "retention_vtt_ablation": ret_ablation,
+        "heatmap_retention_cv": heatmap_cv,
         "locked_final_exam": locked_summary,
     }
 

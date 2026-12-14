@@ -27,6 +27,9 @@ SEED_NICHES_PATH = CONFIG_DIR / "seed_niches.json"
 PERSONA_CALIBRATION_PATH = MODEL_DIR / "persona_calibration.json"
 LATEST_MODEL_PATH = MODEL_DIR / "pairwise_ranker.joblib"
 EMBEDDING_CACHE_PATH = MODEL_DIR / "embedding_cache.joblib"
+OCR_CACHE_PATH = MODEL_DIR / "ocr_cache.joblib"
+DEMAND_CACHE_PATH = MODEL_DIR / "external_demand_cache.joblib"
+HEATMAP_MODEL_PATH = MODEL_DIR / "heatmap_retention_model.joblib"
 ABLATION_RESULTS_PATH = MODEL_DIR / "ablation_results.json"
 
 LOCKED_TEST_HANDLES: tuple[tuple[str, str, str], ...] = (

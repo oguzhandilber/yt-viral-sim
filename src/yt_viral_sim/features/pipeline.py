@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from yt_viral_sim.features.external_demand import EXTERNAL_DEMAND_FEATURE_NAMES, ExternalDemandClient
 from yt_viral_sim.features.semantic_onnx import (
     CLIP_VISUAL_FEATURE_NAMES,
     CONTRASTIVE_SEMANTIC_FEATURE_NAMES,
@@ -17,6 +18,12 @@ from yt_viral_sim.features.semantic_onnx import (
 )
 from yt_viral_sim.features.text_nlp import TitleSemanticEmbedder, extract_text_features
 from yt_viral_sim.features.thumbnail_cv import extract_thumbnail_features
+from yt_viral_sim.features.thumbnail_ocr import (
+    OCR_FEATURE_NAMES,
+    ThumbnailOCREngine,
+    _score_optimal_words,
+    compute_ocr_title_info_gain,
+)
 
 SVD_DIM = 12
 
@@ -89,13 +96,14 @@ FEATURE_GROUP_MAP: dict[str, list[str]] = {
     "multilingual_title": ML_TITLE_FEATURE_NAMES,
     "semantic_contrastive": CONTRASTIVE_SEMANTIC_FEATURE_NAMES,
     "spoken_hook": SPOKEN_HOOK_FEATURE_NAMES,
+    "ocr_visual": OCR_FEATURE_NAMES,
+    "external_demand": EXTERNAL_DEMAND_FEATURE_NAMES,
 }
 
 DEFAULT_FEATURE_GROUPS: tuple[str, ...] = (
     "cv_compact",
     "text_compact",
     "duration_physics",
-    "semantic_contrastive",
 )
 
 FEATURE_NAMES: list[str] = []
@@ -265,6 +273,9 @@ class FeaturePipeline:
         video_id: str | None = None,
         channel_id: str | None = None,
         spoken_hook: str = "",
+        precomputed_ocr: dict[str, Any] | None = None,
+        precomputed_demand: dict[str, Any] | None = None,
+        live_external_demand: bool = False,
     ) -> tuple[np.ndarray, dict[str, Any]]:
         """Extract ordered feature vector for active feature_groups plus full diagnostic dict."""
         if precomputed_thumb is not None:
@@ -312,6 +323,48 @@ class FeaturePipeline:
             else {name: 0.0 for name in SPOKEN_HOOK_FEATURE_NAMES}
         )
 
+        # OCR features (fast precomputed DB values during batch training; live RapidOCR in Arena)
+        if precomputed_ocr is not None:
+            ocr_text = str(precomputed_ocr.get("ocr_text") or "")
+            ocr_wc = int(precomputed_ocr.get("ocr_word_count") or 0)
+            ocr_area = float(precomputed_ocr.get("ocr_area_ratio") or 0.0)
+            ocr_opt = _score_optimal_words(ocr_wc)
+        elif image_path or image_bytes:
+            ocr_res = ThumbnailOCREngine.get().extract(
+                image_path=image_path, image_bytes=image_bytes, cache_key=video_id
+            )
+            ocr_text = ocr_res["ocr_text"]
+            ocr_wc = ocr_res["ocr_word_count"]
+            ocr_area = ocr_res["ocr_area_ratio"]
+            ocr_opt = ocr_res["ocr_optimal_words"]
+        else:
+            ocr_text, ocr_wc, ocr_area, ocr_opt = "", 0, 0.0, 0.4
+
+        ocr_info_gain = compute_ocr_title_info_gain(ocr_text, title) if ocr_text else 0.0
+        ocr_feats = {
+            "ocr_optimal_words": round(float(ocr_opt), 4),
+            "ocr_area_ratio": round(float(ocr_area), 4),
+            "ocr_title_info_gain": round(float(ocr_info_gain), 4),
+        }
+
+        # External Demand (pre-upload Wikipedia TAM + trend spike)
+        if precomputed_demand is not None:
+            dem_feats = {
+                "ext_wiki_log_tam": float(precomputed_demand.get("ext_wiki_log_tam") or 0.0),
+                "ext_wiki_trend_spike": float(precomputed_demand.get("ext_wiki_trend_spike") or 0.0),
+            }
+            wiki_entity = str(precomputed_demand.get("ext_wiki_entity") or "")
+        elif live_external_demand:
+            w_res = ExternalDemandClient.get().fetch_wiki_historical_demand(title=title)
+            dem_feats = {
+                "ext_wiki_log_tam": float(w_res.get("ext_wiki_log_tam") or 0.0),
+                "ext_wiki_trend_spike": float(w_res.get("ext_wiki_trend_spike") or 0.0),
+            }
+            wiki_entity = str(w_res.get("entity") or "")
+        else:
+            dem_feats = {"ext_wiki_log_tam": 0.0, "ext_wiki_trend_spike": 0.0}
+            wiki_entity = ""
+
         all_feats: dict[str, float] = {}
         all_feats.update(thumb_feats)
         all_feats.update(txt_feats)
@@ -320,10 +373,22 @@ class FeaturePipeline:
         all_feats.update(ml_probes)
         all_feats.update(contrastive)
         all_feats.update(spoken_feats)
+        all_feats.update(ocr_feats)
+        all_feats.update(dem_feats)
 
         vec = np.array([all_feats.get(name, 0.0) for name in self.feature_names], dtype=np.float32)
         return vec, {
             "features": all_feats,
             "has_image": t_res["has_image"],
             "fingerprint": t_res["fingerprint"],
+            "ocr": {
+                "ocr_text": ocr_text,
+                "ocr_word_count": ocr_wc,
+                "ocr_area_ratio": ocr_area,
+                "ocr_title_info_gain": ocr_info_gain,
+            },
+            "external_demand": {
+                "wiki_entity": wiki_entity,
+                **dem_feats,
+            },
         }

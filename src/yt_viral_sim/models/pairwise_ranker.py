@@ -311,6 +311,16 @@ class PairwiseViralityRanker:
                 video_id=vid,
                 channel_id=v.get("channel_id"),
                 spoken_hook=v.get("spoken_hook") or "",
+                precomputed_ocr={
+                    "ocr_text": v.get("ocr_text", ""),
+                    "ocr_word_count": v.get("ocr_word_count", 0),
+                    "ocr_area_ratio": v.get("ocr_area_ratio", 0.0),
+                },
+                precomputed_demand={
+                    "ext_wiki_entity": v.get("ext_wiki_entity", ""),
+                    "ext_wiki_log_tam": v.get("ext_wiki_log_tam", 0.0),
+                    "ext_wiki_trend_spike": v.get("ext_wiki_trend_spike", 0.0),
+                },
             )
             video_vecs[vid] = vec
 
@@ -461,6 +471,9 @@ class PairwiseViralityRanker:
         image_bytes: bytes | None = None,
         channel_id: str | None = None,
         spoken_hook: str = "",
+        precomputed_ocr: dict[str, Any] | None = None,
+        precomputed_demand: dict[str, Any] | None = None,
+        live_external_demand: bool = False,
     ) -> dict[str, Any]:
         """Compute latent utility, regret risk, confidence tier, and decomposed attribution."""
         vec, diag = self.pipeline.extract_vector(
@@ -472,6 +485,9 @@ class PairwiseViralityRanker:
             image_bytes=image_bytes,
             channel_id=channel_id,
             spoken_hook=spoken_hook,
+            precomputed_ocr=precomputed_ocr,
+            precomputed_demand=precomputed_demand,
+            live_external_demand=live_external_demand,
         )
         feats = diag["features"]
 

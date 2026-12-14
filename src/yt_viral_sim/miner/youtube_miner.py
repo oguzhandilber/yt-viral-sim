@@ -14,6 +14,7 @@ import httpx
 
 from yt_viral_sim.config import THUMB_DIR, ensure_dirs, load_seed_niches
 from yt_viral_sim.db.store import DuckDBStore
+from yt_viral_sim.miner.heatmap import parse_heatmap_metrics
 
 
 def _parse_upload_date(upload_date: str | None) -> datetime | None:
@@ -133,6 +134,7 @@ def _build_video_record(
     comment_rate = comments / max(views, 1)
     velocity_per_day = views / age_days
     desc_excerpt = str(info.get("description") or "")[:300].replace("\n", " ").strip()
+    hm = parse_heatmap_metrics(info.get("heatmap"))
 
     return {
         "video_id": vid,
@@ -152,6 +154,11 @@ def _build_video_record(
         "thumbnail_url": thumb_url,
         "thumbnail_path": thumb_path,
         "transcript_excerpt": desc_excerpt,
+        "heatmap_json": hm["heatmap_json"],
+        "heatmap_early_retention": hm["early_retention"],
+        "heatmap_sustained": hm["sustained"],
+        "heatmap_tail_hold": hm["tail_hold"],
+        "heatmap_peaks": hm["peaks"],
     }
 
 

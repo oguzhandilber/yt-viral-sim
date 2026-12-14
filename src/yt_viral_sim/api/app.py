@@ -13,11 +13,14 @@ from pydantic import BaseModel
 
 from yt_viral_sim.config import SAMPLES_DIR, THUMB_DIR, detect_providers, ensure_dirs, load_seed_niches
 from yt_viral_sim.db.store import DuckDBStore
+from yt_viral_sim.features.external_demand import ExternalDemandClient
+from yt_viral_sim.features.vlm_judge import judge_package_pair
 from yt_viral_sim.miner.outlier import build_counterfactual_pairs
 from yt_viral_sim.miner.youtube_miner import mine_channel, mine_seed_niche
 from yt_viral_sim.models.benchmark import load_latest_benchmark, run_viral_benchmark
 from yt_viral_sim.models.calibration import calibrate_from_studio
 from yt_viral_sim.models.experiments import load_ablation_results, run_ablation_and_locked_exam
+from yt_viral_sim.models.heatmap_retention import CrowdHeatmapRetentionModel
 from yt_viral_sim.models.evaluator import train_and_evaluate
 from yt_viral_sim.models.pairwise_ranker import PairwiseViralityRanker
 from yt_viral_sim.portfolio.bandit import evaluate_portfolio_bandit, seed_demo_portfolio
@@ -189,6 +192,59 @@ def api_get_benchmark() -> dict[str, Any]:
 @app.get("/api/experiments")
 def api_get_experiments() -> dict[str, Any]:
     return {"experiments": load_ablation_results()}
+
+
+@app.get("/api/heatmap/model")
+def api_heatmap_model() -> dict[str, Any]:
+    m = CrowdHeatmapRetentionModel.load()
+    return {"trained": m is not None, "cv_metrics": m.cv_metrics if m is not None else None}
+
+
+@app.get("/api/demand")
+def api_demand(q: str, lang: str = "en") -> dict[str, Any]:
+    cli = ExternalDemandClient.get()
+    return {
+        "youtube_autocomplete": cli.fetch_yt_autocomplete_demand(q, lang=lang),
+        "wikipedia_tam": cli.fetch_wiki_historical_demand(q, lang=lang),
+    }
+
+
+@app.post("/api/vlm/judge")
+async def api_vlm_judge(
+    title_a: str = Form(...),
+    title_b: str = Form(...),
+    niche: str = Form("tech_ai"),
+    sample_video_id: str = Form(""),
+    thumbnail_a: UploadFile | None = File(None),
+    thumbnail_b: UploadFile | None = File(None),
+) -> dict[str, Any]:
+    store = _get_store()
+    try:
+        bytes_a = await thumbnail_a.read() if thumbnail_a is not None else None
+        bytes_b = await thumbnail_b.read() if thumbnail_b is not None else None
+        path_a = str(THUMB_DIR / f"{sample_video_id}.jpg") if (not bytes_a and sample_video_id and (THUMB_DIR / f"{sample_video_id}.jpg").exists()) else None
+        path_b = path_a if (not bytes_b and path_a) else None
+
+        ranker = PairwiseViralityRanker.load()
+        ar_a = simulate_feed_arena(store, title_a, niche=niche, image_path=path_a, image_bytes=bytes_a, ranker=ranker, include_heatmap=True)
+        ar_b = simulate_feed_arena(store, title_b, niche=niche, image_path=path_b, image_bytes=bytes_b, ranker=ranker, include_heatmap=True)
+        pkg_a = {
+            "title": title_a, "image_path": path_a, "image_bytes": bytes_a,
+            "ocr_text": ar_a["ocr"].get("ocr_text", ""), "ocr_info_gain": ar_a["ocr"].get("ocr_title_info_gain", 0.0),
+            "blink_pct": ar_a["blink_test"].get("convergence_pct", 50.0),
+            "wiki_tam": ar_a["external_demand"].get("ext_wiki_log_tam", 0.0),
+            "ranker_utility": ar_a["utility"], "regret_pct": ar_a["regret_risk_pct"],
+        }
+        pkg_b = {
+            "title": title_b, "image_path": path_b, "image_bytes": bytes_b,
+            "ocr_text": ar_b["ocr"].get("ocr_text", ""), "ocr_info_gain": ar_b["ocr"].get("ocr_title_info_gain", 0.0),
+            "blink_pct": ar_b["blink_test"].get("convergence_pct", 50.0),
+            "wiki_tam": ar_b["external_demand"].get("ext_wiki_log_tam", 0.0),
+            "ranker_utility": ar_b["utility"], "regret_pct": ar_b["regret_risk_pct"],
+        }
+        return judge_package_pair(pkg_a, pkg_b, niche=niche)
+    finally:
+        store.close()
 
 
 @app.post("/api/experiments/run")

@@ -114,6 +114,16 @@ def evaluate_pairs_with_ranker(
             video_id=vp["video_id"],
             channel_id=vp["channel_id"],
             spoken_hook=vp.get("spoken_hook") or "",
+            precomputed_ocr={
+                "ocr_text": vp.get("ocr_text", ""),
+                "ocr_word_count": vp.get("ocr_word_count", 0),
+                "ocr_area_ratio": vp.get("ocr_area_ratio", 0.0),
+            },
+            precomputed_demand={
+                "ext_wiki_entity": vp.get("ext_wiki_entity", ""),
+                "ext_wiki_log_tam": vp.get("ext_wiki_log_tam", 0.0),
+                "ext_wiki_trend_spike": vp.get("ext_wiki_trend_spike", 0.0),
+            },
         )
         vec_n, _ = ranker.pipeline.extract_vector(
             title=vn["title"],
@@ -124,6 +134,16 @@ def evaluate_pairs_with_ranker(
             video_id=vn["video_id"],
             channel_id=vn["channel_id"],
             spoken_hook=vn.get("spoken_hook") or "",
+            precomputed_ocr={
+                "ocr_text": vn.get("ocr_text", ""),
+                "ocr_word_count": vn.get("ocr_word_count", 0),
+                "ocr_area_ratio": vn.get("ocr_area_ratio", 0.0),
+            },
+            precomputed_demand={
+                "ext_wiki_entity": vn.get("ext_wiki_entity", ""),
+                "ext_wiki_log_tam": vn.get("ext_wiki_log_tam", 0.0),
+                "ext_wiki_trend_spike": vn.get("ext_wiki_trend_spike", 0.0),
+            },
         )
         prob_pos = ranker.predict_pair_prob(vec_p, vec_n)
         y_true.extend([1, 0])

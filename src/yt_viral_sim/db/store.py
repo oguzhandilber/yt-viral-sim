@@ -65,9 +65,31 @@ class DuckDBStore:
                     thumbnail_path VARCHAR,
                     transcript_excerpt VARCHAR DEFAULT '',
                     spoken_hook VARCHAR DEFAULT '',
+                    heatmap_json VARCHAR DEFAULT '',
+                    heatmap_early_retention DOUBLE DEFAULT -1.0,
+                    heatmap_sustained DOUBLE DEFAULT -1.0,
+                    heatmap_tail_hold DOUBLE DEFAULT -1.0,
+                    heatmap_peaks INTEGER DEFAULT 0,
+                    ocr_text VARCHAR DEFAULT '',
+                    ocr_word_count INTEGER DEFAULT 0,
+                    ocr_area_ratio DOUBLE DEFAULT 0.0,
+                    ext_wiki_entity VARCHAR DEFAULT '',
+                    ext_wiki_log_tam DOUBLE DEFAULT 0.0,
+                    ext_wiki_trend_spike DOUBLE DEFAULT 0.0,
                     mined_at TIMESTAMP
                 );
                 ALTER TABLE videos ADD COLUMN IF NOT EXISTS spoken_hook VARCHAR DEFAULT '';
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS heatmap_json VARCHAR DEFAULT '';
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS heatmap_early_retention DOUBLE DEFAULT -1.0;
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS heatmap_sustained DOUBLE DEFAULT -1.0;
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS heatmap_tail_hold DOUBLE DEFAULT -1.0;
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS heatmap_peaks INTEGER DEFAULT 0;
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS ocr_text VARCHAR DEFAULT '';
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS ocr_word_count INTEGER DEFAULT 0;
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS ocr_area_ratio DOUBLE DEFAULT 0.0;
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS ext_wiki_entity VARCHAR DEFAULT '';
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS ext_wiki_log_tam DOUBLE DEFAULT 0.0;
+                ALTER TABLE videos ADD COLUMN IF NOT EXISTS ext_wiki_trend_spike DOUBLE DEFAULT 0.0;
                 CREATE TABLE IF NOT EXISTS counterfactual_pairs (
                     pair_id VARCHAR PRIMARY KEY,
                     channel_id VARCHAR,
@@ -205,12 +227,30 @@ class DuckDBStore:
             for v in videos:
                 self._conn.execute(
                     """
-                    INSERT OR REPLACE INTO videos
+                    INSERT INTO videos
                     (video_id, channel_id, niche, format, title, duration_s, upload_date,
                      view_count, like_count, comment_count, like_rate, comment_rate,
                      velocity_per_day, outlier_score, thumbnail_url, thumbnail_path,
-                     transcript_excerpt, mined_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     transcript_excerpt, spoken_hook, heatmap_json, heatmap_early_retention,
+                     heatmap_sustained, heatmap_tail_hold, heatmap_peaks,
+                     ocr_text, ocr_word_count, ocr_area_ratio,
+                     ext_wiki_entity, ext_wiki_log_tam, ext_wiki_trend_spike, mined_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (video_id) DO UPDATE SET
+                        view_count = excluded.view_count,
+                        like_count = excluded.like_count,
+                        comment_count = excluded.comment_count,
+                        like_rate = excluded.like_rate,
+                        comment_rate = excluded.comment_rate,
+                        velocity_per_day = excluded.velocity_per_day,
+                        thumbnail_url = excluded.thumbnail_url,
+                        thumbnail_path = CASE WHEN excluded.thumbnail_path != '' THEN excluded.thumbnail_path ELSE videos.thumbnail_path END,
+                        heatmap_json = CASE WHEN excluded.heatmap_json != '' THEN excluded.heatmap_json ELSE videos.heatmap_json END,
+                        heatmap_early_retention = CASE WHEN excluded.heatmap_early_retention >= 0 THEN excluded.heatmap_early_retention ELSE videos.heatmap_early_retention END,
+                        heatmap_sustained = CASE WHEN excluded.heatmap_sustained >= 0 THEN excluded.heatmap_sustained ELSE videos.heatmap_sustained END,
+                        heatmap_tail_hold = CASE WHEN excluded.heatmap_tail_hold >= 0 THEN excluded.heatmap_tail_hold ELSE videos.heatmap_tail_hold END,
+                        heatmap_peaks = CASE WHEN excluded.heatmap_peaks > 0 THEN excluded.heatmap_peaks ELSE videos.heatmap_peaks END,
+                        mined_at = excluded.mined_at
                     """,
                     [
                         v["video_id"],
@@ -230,6 +270,18 @@ class DuckDBStore:
                         v.get("thumbnail_url") or "",
                         v.get("thumbnail_path") or "",
                         v.get("transcript_excerpt") or "",
+                        v.get("spoken_hook") or "",
+                        v.get("heatmap_json") or "",
+                        float(v.get("heatmap_early_retention") if v.get("heatmap_early_retention") is not None else -1.0),
+                        float(v.get("heatmap_sustained") if v.get("heatmap_sustained") is not None else -1.0),
+                        float(v.get("heatmap_tail_hold") if v.get("heatmap_tail_hold") is not None else -1.0),
+                        int(v.get("heatmap_peaks") or 0),
+                        v.get("ocr_text") or "",
+                        int(v.get("ocr_word_count") or 0),
+                        float(v.get("ocr_area_ratio") or 0.0),
+                        v.get("ext_wiki_entity") or "",
+                        float(v.get("ext_wiki_log_tam") or 0.0),
+                        float(v.get("ext_wiki_trend_spike") or 0.0),
                         v.get("mined_at") or _utcnow(),
                     ],
                 )
@@ -284,6 +336,69 @@ class DuckDBStore:
                 self._conn.execute(
                     "UPDATE videos SET spoken_hook = ? WHERE video_id = ?",
                     [spoken_text, video_id],
+                )
+
+    def update_video_heatmaps(self, rows: list[dict[str, Any]]) -> None:
+        """Persist real YouTube crowd heatmap metrics and raw curve JSON."""
+        if not rows:
+            return
+        with self._lock:
+            for r in rows:
+                self._conn.execute(
+                    """
+                    UPDATE videos
+                    SET heatmap_json = ?, heatmap_early_retention = ?, heatmap_sustained = ?,
+                        heatmap_tail_hold = ?, heatmap_peaks = ?
+                    WHERE video_id = ?
+                    """,
+                    [
+                        r.get("heatmap_json", ""),
+                        float(r.get("early_retention", -1.0)),
+                        float(r.get("sustained", -1.0)),
+                        float(r.get("tail_hold", -1.0)),
+                        int(r.get("peaks", 0)),
+                        r["video_id"],
+                    ],
+                )
+
+    def update_video_ocr(self, rows: list[dict[str, Any]]) -> None:
+        """Persist RapidOCR thumbnail text, word count, and text area ratio."""
+        if not rows:
+            return
+        with self._lock:
+            for r in rows:
+                self._conn.execute(
+                    """
+                    UPDATE videos
+                    SET ocr_text = ?, ocr_word_count = ?, ocr_area_ratio = ?
+                    WHERE video_id = ?
+                    """,
+                    [
+                        r.get("ocr_text", ""),
+                        int(r.get("ocr_word_count", 0)),
+                        float(r.get("ocr_area_ratio", 0.0)),
+                        r["video_id"],
+                    ],
+                )
+
+    def update_video_external_demand(self, rows: list[dict[str, Any]]) -> None:
+        """Persist strictly pre-upload historical Wikipedia TAM & trend spike."""
+        if not rows:
+            return
+        with self._lock:
+            for r in rows:
+                self._conn.execute(
+                    """
+                    UPDATE videos
+                    SET ext_wiki_entity = ?, ext_wiki_log_tam = ?, ext_wiki_trend_spike = ?
+                    WHERE video_id = ?
+                    """,
+                    [
+                        r.get("ext_wiki_entity", ""),
+                        float(r.get("ext_wiki_log_tam", 0.0)),
+                        float(r.get("ext_wiki_trend_spike", 0.0)),
+                        r["video_id"],
+                    ],
                 )
 
     def replace_pairs(self, pairs: list[dict[str, Any]]) -> None:

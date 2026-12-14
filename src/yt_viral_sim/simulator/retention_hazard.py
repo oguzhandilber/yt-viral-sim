@@ -10,6 +10,7 @@ import numpy as np
 
 from yt_viral_sim.features.semantic_onnx import SemanticONNXEngine
 from yt_viral_sim.features.text_nlp import TitleSemanticEmbedder
+from yt_viral_sim.models.heatmap_retention import CrowdHeatmapRetentionModel
 from yt_viral_sim.simulator.personas import get_calibrated_personas
 
 SLOW_INTRO_PATTERNS = (
@@ -285,6 +286,9 @@ def simulate_retention_hazard(
             }
         )
 
+    hm_model = CrowdHeatmapRetentionModel.load()
+    crowd_pred = hm_model.predict(title, opening_text, float(total_s)) if hm_model is not None else None
+
     return {
         "title": title,
         "format": fmt,
@@ -296,6 +300,7 @@ def simulate_retention_hazard(
         "promise_match_0_30": round(promise_match_0_30, 3),
         "story_cold_open_detected": bool(is_story_cold_open),
         "story_tension_score": round(story_tension, 3),
+        "crowd_heatmap_prediction": crowd_pred,
         "dead_zone_seconds": sum(1 for sl in slices if sl["dead_zone"]),
         "rehook_count": rehook_count,
         "visual_cue_count": visual_cue_count,

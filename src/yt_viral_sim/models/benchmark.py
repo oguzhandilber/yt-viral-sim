@@ -191,6 +191,17 @@ def run_viral_benchmark(
             duration_s=float(viral_v.get("duration_s") or 600.0),
             image_path=viral_v.get("thumbnail_path") or None,
             video_id=viral_v["video_id"],
+            channel_id=viral_v["channel_id"],
+            precomputed_ocr={
+                "ocr_text": viral_v.get("ocr_text", ""),
+                "ocr_word_count": viral_v.get("ocr_word_count", 0),
+                "ocr_area_ratio": viral_v.get("ocr_area_ratio", 0.0),
+            },
+            precomputed_demand={
+                "ext_wiki_entity": viral_v.get("ext_wiki_entity", ""),
+                "ext_wiki_log_tam": viral_v.get("ext_wiki_log_tam", 0.0),
+                "ext_wiki_trend_spike": viral_v.get("ext_wiki_trend_spike", 0.0),
+            },
         )
         vec_f, _ = eval_model.pipeline.extract_vector(
             title=flop_v["title"],
@@ -199,6 +210,17 @@ def run_viral_benchmark(
             duration_s=float(flop_v.get("duration_s") or 600.0),
             image_path=flop_v.get("thumbnail_path") or None,
             video_id=flop_v["video_id"],
+            channel_id=flop_v["channel_id"],
+            precomputed_ocr={
+                "ocr_text": flop_v.get("ocr_text", ""),
+                "ocr_word_count": flop_v.get("ocr_word_count", 0),
+                "ocr_area_ratio": flop_v.get("ocr_area_ratio", 0.0),
+            },
+            precomputed_demand={
+                "ext_wiki_entity": flop_v.get("ext_wiki_entity", ""),
+                "ext_wiki_log_tam": flop_v.get("ext_wiki_log_tam", 0.0),
+                "ext_wiki_trend_spike": flop_v.get("ext_wiki_trend_spike", 0.0),
+            },
         )
         pair_prob = eval_model.predict_pair_prob(vec_v, vec_f)
         arena_correct = (arena_v["win_rate_pct"] > arena_f["win_rate_pct"]) or (pair_prob >= 0.5)

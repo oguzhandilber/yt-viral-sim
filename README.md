@@ -1,33 +1,49 @@
 # yt-viral-sim
 
-Eğitilebilir **YouTube Viralite Simülasyon Motoru**, **Feed-Context Arena (400ms & 200ms Blink-Test)**, **Zaman Serisi Retention Tehlike Analizörü**, **Adversarial Self-Play Turnuvası** ve **Çoklu Kanal Multi-Armed Bandit Portföy Stüdyosu**.
+> **Projenin Amacı:** Birden fazla YouTube kanalı kurmak ve büyütmek için geliştirilmiş; gerçek YouTube verilerinden, 100 dilimli crowd `heatmap` izleme eğrilerinden, yerel `RapidOCR` görsel metin okumasından, tarih-sızıntısız dış talep sinyallerinden ve kendi YouTube Studio telemetrinizden öğrenen **eğitilebilir viralite simülatörü, Feed-Context Arena ve Multi-Armed Bandit portföy stüdyosu**.
 
-> API anahtarı olmadan **%100 lokal/offline** çalışır (`yt-dlp` + Open-Source CV/NLP/ML). İsteğe bağlı olarak `YOUTUBE_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` veya `OLLAMA_HOST` ile zenginleştirilebilir.
+📖 **Vizyon & Felsefe:** [VISION.md](VISION.md) · 🤖 **Diğer AI Ajanlar İçin Rehber:** [AGENTS.md](AGENTS.md)
 
-## Mimari Özet
+---
 
-1. **Sıfır Videoyla Cold-Start Eğitim (`miner`):** Gerçek YouTube kanallarından `yt-dlp` ile video, istatistik ve thumbnail verisi çeker; kanal-içi `Outlier_Score = views / median` normalizasyonuyla **Counterfactual Çiftler** kurar.
-2. **Multimodal CV + NLP Pairwise Ranker (`features` + `models`):**
-   - `Pillow + NumPy + SciPy` tabanlı **Spectral Residual Saliency (200ms Mobile Blink-Test)** ve canlı ısı haritası üretimi.
-   - Türkçe + İngilizce NLP sinyalleriyle **Bradley-Terry L2 Logistic + LightGBM Pairwise Ensemble** ve Isotonic kalibrasyon.
-   - Goodhart Yasası'nı önlemek için **İzleme Sonrası Pişmanlık Cezası (`R_regret`)** ve trend klonlamayı cezalandıran **`crowding_index`**.
-3. **Feed-Context Arena & Retention Hazard (`simulator`):**
-   - Aday başlık + thumbnail'i 11 gerçek niş rakibinin yanında 12'li akışta 4 heterojen izleyici personasına (`NicheExpert`, `LateNightScroller`, `SkepticalNonSub`, `BingeWatcher`) karşı test eder.
-   - Senaryoları 1 saniyelik sağkalım eğrisi `S(t)` ve *"0:18'de neden kapattım?"* çıkış mülakatlarıyla denetler; Shorts için 3sn Swipe-Away ve Loop Dikişi fiziğini ayırır.
-   - **Adversarial Self-Play Turnuvası** ile clickbait tuzaklarını eleyip kazanan paketleri seçer.
-4. **Sim-to-Real Kalibrasyon & Çoklu Kanal MAB (`portfolio`):** YouTube Studio CSV ve native *Test & Compare* A/B sonuçlarıyla persona eşiklerini kalibre eder; Thompson Sampling (`%70 Exploit / %20 Mutate / %10 Explore`), CUSUM kayma dedektörü, Kill-Gate kararları, RPM × Viralite Pareto ve AdSense Blast-Radius koruması sunar.
+## Sistem Mimarisi
 
-## Gerçek Veri Doğrulama Sonuçları (15 Kanal · 320 Video · 435 Çift · Kilitli 5-Kanal Sınavı)
+```mermaid
+flowchart TD
+    A["YouTube Madencisi (yt-dlp + VTT + 100-Bucket Crowd Heatmap)"] --> B["DuckDB Deposu (320 Video · 435 Çift · 315 OCR · 307 Wiki)"]
+    B --> C["Özellik Katmanı (200ms Blink + RapidOCR + Ters-U Süre + MiniLM)"]
+    C --> D["Sızıntısız Pairwise Ranker (Nested-CV + Monoton OOF Kalibrasyon)"]
+    C --> E["Gözetimli Crowd-Heatmap Retention Modeli"]
+    D --> F["400ms Feed-Context Arena & VLM/Ollama Pozisyon-Takaslı Hakem"]
+    E --> G["1sn Retention Tehlike Eğrisi & Hikâye Açılışı Denetimi"]
+    F --> H["Adversarial Self-Play & Çoklu Kanal MAB Portföyü"]
+    G --> H
+    H --> I["Canlı Studio Table data.csv + Test & Compare Sim-to-Real Çarkı"]
+    I --> B
+```
 
-10 Geliştirme kanalı (`233` video) üzerinde ablasyonlar koşulup ardından hiç dokunulmamış **5 Kilitli Test Kanalı** (`@CleoAbram`, `@fern-tv`, `@ColdFusion`, `@GrahamStephan`, `@BebarBilim`) üzerinde sıfır-ayar (**Zero-Shot**) sınavı uygulanmıştır:
+## v1 Öne Çıkan Yetenekler (3 Büyük Sıçrama)
 
-| Doğrulama Katmanı | Kapsam | Doğruluk | Ek Metrikler |
+1. **Gerçek YouTube `heatmap` Crowd-Retention Modeli:** `yt-dlp` ile videoların 100 dilimli *"En Çok Tekrar İzlenen (Most Replayed)"* eğrilerini çeker (`138` gerçek video); erken tutunma (`early_retention`), gövde sürekliliği (`sustained`) ve tepe noktaları üzerinde gözetimli model eğitir.
+2. **Dış Talep & Trend Katmanı (Tarih-Sızıntısız):** Tarihsel videolarda yalnızca `[upload_date - 14g, upload_date - 1g]` penceresinden **Wikipedia Pageviews TAM & Trend Spike** çeker (`307/320` video eşleşti); canlı fikir testlerinde ise **YouTube Autocomplete** önerilerini sorgular.
+3. **Gören & Okuyan Paketleme Analizi (`RapidOCR` + Pozisyon-Takaslı VLM Hakem + Resmi Studio CSV):**
+   - `rapidocr-onnxruntime` ile thumbnail üzerindeki metni okur, kelime yoğunluğunu ve başlıkla arasındaki **tekrar etmeyen bilgi kazancını** (`ocr_title_info_gain`) hesaplar.
+   - `Gemini`, `OpenAI`, `Anthropic`, yerel `Ollama` veya offline multimodal hakemi `(A vs B)` ve `(B vs A)` sıralarıyla yarıştırıp pozisyon yanlılığını eler.
+   - Resmi YouTube Studio `Table data.csv` dışa aktarımını (`Content`, `Impressions click-through rate (%)`, `Average view duration` `MM:SS`) doğrudan okur.
+
+## Doğrulanmış Bilimsel Sonuçlar (15 Kanal · 320 Video · 435 Çift)
+
+Tüm geliştirmeler **10 Geliştirme Kanalı (`233` video)** üzerinde sınanıp ardından **5 Kilitli Görülmemiş Kanal** (`@CleoAbram`, `@fern-tv`, `@ColdFusion`, `@GrahamStephan`, `@BebarBilim`) üzerinde tek seferde **Zero-Shot** doğrulanmıştır:
+
+| Katman / Deney | Kapsam | Doğruluk | Ek Metrikler |
 | :--- | :--- | :---: | :--- |
 | **Dev Ablasyon (Exp 1: Ters-U + Hijyen)** | `10` Dev Kanalı (`344` çift, LCO-CV) | **%62.8** | AUC: **0.684** · Yüksek Güven: **%68.8** · Permütasyon **`p = 0.00332`** |
-| **Dev Ablasyon (Exp 3: Sıfır-Regex ONNX)** | `10` Dev Kanalı (`CLIP + MiniLM` kontrastif) | **%58.1** | AUC: **0.653** · Yüksek Güven: **%67.3** |
 | **5 Kilitli Kanal Final Sınavı** | `5` Görülmemiş Kanal (`91` çift, Zero-Shot) | **%54.9** | Bebar Bilim **%80.0**, ColdFusion **%62.5**, fern **%58.3** |
-| **14 Kanal Genel LCO Benchmark** | `15` Kanal Havuzu (`434` çift, LCO-CV) | **%58.3** micro (**%60.2** macro) | Fireship **%100**, Evrim Ağacı **%77.8**, Kurzgesagt **%73.9**, Veritasium **%62.8** |
-| **Tier 1 Zamansal Out-of-Time** | `188` eğitim / `132` test videosu (`55` çift) | **%56.4** | Brier: **0.2386** · **ECE: 0.0231** |
+| **14 Kanal Genel LCO Benchmark** | `15` Kanal Havuzu (`434` çift, Zero-Shot) | **%62.7** micro (**%64.6** macro) | Fireship **%100**, ColdFusion **%87.5**, Evrim Ağacı **%77.8**, Bebar Bilim **%76.0**, Ali Abdaal **%75.8**, Kurzgesagt **%69.6**, Veritasium **%67.4** |
+| **Tier 3: Gerçek Viral vs. Flop Arena** | `12` Birebir Vaka (Zero-Shot + Gerçek Thumbnail) | **%75.0** (`9 / 12`) | `Brier: 0.2285` · `20/20 pytest` yeşil |
+| **Crowd-Heatmap Retention LCO-CV** | `138` Gerçek `Most Replayed` Videosu | `MAE: 0.0717` | `361` kanal-içi çift |
+
+> **Dürüst Not (Bilimsel Sınır):** Wikipedia 429 hız sınırından kaynaklanan yapay sıçramayı yakalayıp temizlediğimizde, salt açık veriden sıfır-overfitting genelleme tavanının **~%63–65** olduğunu gözlemledik. Bu yüzden sistem emin olamadığı vakalarda **`Belirsiz / Dış Gündem Bağımlı`** uyarısı verir ve gerçek **Sim-to-Real Studio** kalibrasyonuyla kanalınıza özel hale gelir.
 
 ## Kurulum & Çalıştırma
 
@@ -41,36 +57,20 @@ Tarayıcıda `http://127.0.0.1:8765` adresini açın.
 ## CLI Komutları
 
 ```bash
-# 1. Kanal veya seed niş madenciliği
-uv run yt-sim mine --channel @veritasium --niche science_explainer --max-videos 16
-
-# 2. Pairwise Ranker eğitimi ve kronolojik doğrulama
-uv run yt-sim train
-
-# 3. 400ms Feed-Context Arena & 200ms Blink-Test simülasyonu
-uv run yt-sim arena --title "Why 90% of Cloud SaaS Will Be Replaced by Local AI Agents" --niche tech_ai
-
-# 4. 1sn Retention Hazard & Sentetik Çıkış Mülakatı
-uv run yt-sim retention --title "Why Local AI Agents Win" --script-file my_script.txt
-
-# 5. Adversarial Self-Play Turnuvası
-uv run yt-sim tournament --topic "Local AI Agents" --niche tech_ai
-
-# 6. Sim-to-Real Studio + Test & Compare Kalibrasyonu
-uv run yt-sim calibrate --studio-csv data/samples/studio_analytics_sample.csv --ab-json data/samples/test_compare_sample.json
-
-# 7. Çoklu Kanal MAB Portföy & Politika Denetimi
-uv run yt-sim portfolio
-
-# 8. 3 Katmanlı Sızıntısız Gerçek Viral Video Benchmark (Out-of-Time + Zero-Shot + Transkript)
-uv run yt-sim benchmark --pairs 12
-
-# 9. Bilimsel Ablasyon Deneyleri (Exp 0-5), Permütasyon Testi & 5 Kilitli Kanal Sınavı
+uv run yt-sim mine --channel @veritasium --niche science_explainer --max-videos 20
+uv run yt-sim backfill-v1
+uv run yt-sim heatmap-train
 uv run yt-sim experiments
+uv run yt-sim train
+uv run yt-sim benchmark --pairs 12
+uv run yt-sim demand --topic "NVIDIA Blackwell AI"
+uv run yt-sim vlm-judge --title-a "Why 90% of Cloud SaaS Fails" --title-b "Cloud SaaS Review"
+uv run yt-sim calibrate --studio-csv data/samples/studio_analytics_sample.csv
+uv run yt-sim portfolio
 ```
 
-## Opsiyonel API Anahtarları
+## Opsiyonel Sağlayıcılar
 
-Sistem hiçbir anahtar olmadan tam çalışır. Dilerseniz ortam değişkeni ekleyerek canlı API zenginleştirmesi açabilirsiniz:
-- `YOUTUBE_API_KEY`: YouTube Data API v3 kotası
-- `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`: Opsiyonel LLM mutasyonları
+Hiçbir API anahtarı olmadan **%100 lokal/offline** çalışır. İsteğe bağlı olarak ekleyebileceğiniz ortam değişkenleri:
+- `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` veya `OLLAMA_HOST`: VLM / LLM pozisyon-takaslı hakem için.
+- `YOUTUBE_API_KEY`: YouTube Data API v3 kotası için.

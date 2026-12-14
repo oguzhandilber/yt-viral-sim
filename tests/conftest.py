@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 
 os.environ.setdefault("YT_SIM_DISABLE_ONNX", "1")
+os.environ.setdefault("YT_SIM_DISABLE_OCR", "1")
+os.environ.setdefault("YT_SIM_DISABLE_NET", "1")
 
 import pytest
 from PIL import Image, ImageDraw
