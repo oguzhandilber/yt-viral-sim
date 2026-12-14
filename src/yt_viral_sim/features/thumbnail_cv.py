@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter, label, sobel
+from scipy.ndimage import gaussian_filter, label, laplace, sobel
 
 THUMB_FEATURE_NAMES = [
     "thumb_rms_contrast",
@@ -23,6 +23,9 @@ THUMB_FEATURE_NAMES = [
     "thumb_skin_warm_ratio",
     "thumb_text_band_density",
     "thumb_color_temp",
+    "thumb_dark_mode_pop",
+    "thumb_hue_spread",
+    "thumb_sharpness",
 ]
 
 
@@ -179,6 +182,18 @@ def extract_thumbnail_features(
     text_zone = mag[int(h * 0.1) : int(h * 0.9), : int(w * 0.55)]
     text_band_density = float(np.clip((text_zone > 0.35).mean() * 2.5, 0.0, 1.0))
 
+    # 8. Dark-Mode Pop (contrast against YouTube #0f0f0f ~ 0.06 luminance), Hue Spread, Sharpness
+    dark_mode_pop = float(np.clip(abs(float(gray.mean()) - 0.06) * 1.35 + 0.35 * rms_contrast, 0.0, 1.0))
+    sat_mask = sat > 0.28
+    if np.any(sat_mask):
+        hue_rad = hsv[:, :, 0][sat_mask] * (2.0 * np.pi)
+        mean_r = float(np.hypot(np.mean(np.cos(hue_rad)), np.mean(np.sin(hue_rad))))
+        hue_spread = float(np.clip(1.0 - mean_r, 0.0, 1.0))
+    else:
+        hue_spread = 0.0
+    lap = laplace(gray)
+    sharpness = float(np.clip(np.var(lap) * 35.0, 0.0, 1.0))
+
     fp = _visual_fingerprint(rgb, sal_map)
 
     return {
@@ -195,6 +210,9 @@ def extract_thumbnail_features(
             "thumb_skin_warm_ratio": round(skin_warm_ratio, 4),
             "thumb_text_band_density": round(text_band_density, 4),
             "thumb_color_temp": round(color_temp, 4),
+            "thumb_dark_mode_pop": round(dark_mode_pop, 4),
+            "thumb_hue_spread": round(hue_spread, 4),
+            "thumb_sharpness": round(sharpness, 4),
         },
         "fingerprint": fp,
         "saliency_map": sal_map,

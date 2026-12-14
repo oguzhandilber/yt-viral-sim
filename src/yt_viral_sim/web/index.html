@@ -177,6 +177,7 @@
   <button class="tab-btn" data-tab="tournament">3. Adversarial Self-Play Turnuvası</button>
   <button class="tab-btn" data-tab="training">4. Eğitim, Veri &amp; Sim-to-Real</button>
   <button class="tab-btn" data-tab="portfolio">5. Çoklu Kanal MAB &amp; Politika</button>
+  <button class="tab-btn" data-tab="benchmark">6. Gerçek Viral Benchmark</button>
 </nav>
 
 <main>
@@ -367,6 +368,28 @@ But here's the catch nobody talks about: local models fail silently if your memo
         <h4 style="margin:0 0 8px;font-size:13px;">Çapraz Niş Viral DNA Transfer Şablonları</h4>
         <div id="dna-wrap"></div>
       </div>
+    </div>
+  </section>
+
+  <!-- TAB 6: REAL VIRAL BENCHMARK -->
+  <section id="tab-benchmark" class="tab-panel">
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+      <div>
+        <h2 style="margin:0 0 4px;">Gerçek Viral Video Benchmark (Sızıntısız Out-of-Time + Leave-Channel-Out Zero-Shot)</h2>
+        <small style="color:var(--muted);">Hiç görülmemiş kanallardan ve zamansal olarak ayrık videolardan gerçek viral vs. flop vaka testleri.</small>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <button class="btn" id="btn-run-bench" style="margin-top:0;">Benchmark Yeniden Koştur</button>
+      </div>
+    </div>
+    <div class="metrics-row" id="bench-metrics"></div>
+    <div class="card">
+      <h3>Tier 2: Görülmemiş Kanal (Leave-Channel-Out Zero-Shot) Doğruluğu</h3>
+      <div id="bench-channels-wrap"></div>
+    </div>
+    <div class="card">
+      <h3>Tier 3: Gerçek Viral vs. Flop Birebir Vaka Karşılaştırmaları (Zero-Shot Arena &amp; Gerçek Transkript Retention)</h3>
+      <div id="bench-cases-wrap"></div>
     </div>
   </section>
 </main>

@@ -469,6 +469,19 @@ window.addEventListener("DOMContentLoaded", async () => {
     await loadHeaderAndNiches();
   });
 
+  $("btn-run-bench").addEventListener("click", async () => {
+    const btn = $("btn-run-bench");
+    btn.disabled = true;
+    btn.textContent = "Koşuluyor...";
+    try {
+      const res = await api("/api/benchmark/run?fetch_transcripts=false&pairs=12", { method: "POST" });
+      renderBenchmarkTab(res.benchmark);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Benchmark Yeniden Koştur";
+    }
+  });
+
   $("btn-mine").addEventListener("click", async () => {
     $("mine-status").textContent = "yt-dlp ile kanal kazınıyor (15-30sn sürebilir)...";
     try {
@@ -492,4 +505,68 @@ window.addEventListener("DOMContentLoaded", async () => {
   runArena();
   runRetention();
   renderPortfolioTab();
+  loadBenchmarkTab();
 });
+
+async function loadBenchmarkTab() {
+  try {
+    const data = await api("/api/benchmark");
+    if (data.benchmark) renderBenchmarkTab(data.benchmark);
+  } catch (e) {
+    // ignore if none cached yet
+  }
+}
+
+function renderBenchmarkTab(rep) {
+  if (!rep) return;
+  const t1 = rep.tier1_temporal_out_of_time;
+  const t2 = rep.tier2_leave_channel_out;
+  const t3 = rep.tier3_real_case_studies;
+
+  $("bench-metrics").innerHTML = `
+    <div class="metric-box"><div class="metric-label">Sızıntısız Temporal Acc</div><div class="metric-val" style="color:var(--green)">%${(t1.pairwise_accuracy * 100).toFixed(1)}</div><div class="metric-sub">${t1.n_train_videos} eğ. / ${t1.n_val_videos} test video · τ=${t1.kendall_tau}</div></div>
+    <div class="metric-box"><div class="metric-label">Zero-Shot Kanal (Micro)</div><div class="metric-val" style="color:var(--accent-2)">%${(t2.micro_zero_shot_accuracy * 100).toFixed(1)}</div><div class="metric-sub">${t2.n_unseen_channels_tested} görülmemiş kanal (${t2.total_unseen_pairs} çift)</div></div>
+    <div class="metric-box"><div class="metric-label">Viral vs Flop Arena</div><div class="metric-val" style="color:var(--green)">%${(t3.arena_head_to_head_accuracy * 100).toFixed(1)}</div><div class="metric-sub">${t3.arena_hits}/${t3.n_case_studies} vaka doğru</div></div>
+    <div class="metric-box"><div class="metric-label">Transkript Ret30 Kazanan</div><div class="metric-val" style="color:var(--purple)">${t3.transcript_retention_win_rate != null ? "%" + (t3.transcript_retention_win_rate * 100).toFixed(1) : "N/A"}</div><div class="metric-sub">${t3.transcripts_compared} vaka karşılaştırıldı</div></div>
+  `;
+
+  $("bench-channels-wrap").innerHTML = `
+    <table>
+      <thead><tr><th>Kanal</th><th>Niş</th><th>Test Çifti</th><th>Zero-Shot Acc</th><th>Kendall-τ</th><th>Brier</th></tr></thead>
+      <tbody>
+        ${t2.per_channel
+          .map(
+            (c) => `<tr>
+              <td><strong>${c.channel_name}</strong></td>
+              <td>${c.niche}</td>
+              <td>${c.n_pairs}</td>
+              <td><strong style="color:${c.zero_shot_accuracy >= 0.65 ? "var(--green)" : "var(--amber)"}">%${(c.zero_shot_accuracy * 100).toFixed(1)}</strong></td>
+              <td>${c.kendall_tau}</td>
+              <td>${c.brier_score}</td>
+            </tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+  `;
+
+  $("bench-cases-wrap").innerHTML = `
+    <table>
+      <thead><tr><th>Kanal</th><th>Gerçek Viral (Outlier)</th><th>Gerçek Flop (Outlier)</th><th>P(V&gt;F)</th><th>Ret30 (V / F)</th><th>Sonuç</th></tr></thead>
+      <tbody>
+        ${t3.cases
+          .map(
+            (cs) => `<tr>
+              <td><strong>${cs.channel_name}</strong><br><small style="color:var(--muted)">${cs.niche}</small></td>
+              <td>${cs.viral.title}<br><small style="color:var(--green)">${(cs.viral.views / 1e6).toFixed(2)}M · ${cs.viral.outlier_score}x · Win %${cs.viral.arena_win_rate_pct}</small></td>
+              <td>${cs.flop.title}<br><small style="color:var(--muted)">${(cs.flop.views / 1e6).toFixed(2)}M · ${cs.flop.outlier_score}x · Win %${cs.flop.arena_win_rate_pct}</small></td>
+              <td><strong>%${(cs.pairwise_win_prob * 100).toFixed(1)}</strong></td>
+              <td>${cs.viral.retention_30s_pct != null ? `%${cs.viral.retention_30s_pct} / %${cs.flop.retention_30s_pct}` : "-"}</td>
+              <td><span class="tag ${cs.arena_correct ? "SCALE" : "KILL"}">${cs.arena_correct ? "DOĞRU" : "YANILDI"}</span></td>
+            </tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+  `;
+}

@@ -21,6 +21,11 @@ TEXT_FEATURE_NAMES = [
     "title_urgency_negative_score",
     "title_personal_stake_score",
     "title_clickbait_overkill",
+    "title_action_experiment_score",
+    "title_time_scale_score",
+    "title_mystery_punct_score",
+    "title_meta_insider_penalty",
+    "title_macro_hook_score",
 ]
 
 CURIOSITY_TOKENS = {
@@ -117,6 +122,16 @@ CLICKBAIT_SPAM_PHRASES = (
 )
 
 
+_META_INSIDER_RE = re.compile(
+    r"\b(new channel|trying something new|working on|q&a|update|episode|part \d+|podcast|recap|stream|talking|with [A-Z][a-z]+ [A-Z][a-z]+|sohbet|duyuru|özet|bölüm)\b",
+    re.IGNORECASE,
+)
+_MACRO_HOOK_RE = re.compile(
+    r"\b(ai|chatgpt|iphone|quantum|universe|brain|china|fascism|billion|million|terrifying|insane|secret|truth|impossible|forever|everything|everyone|nobody|ölüm|yapay zeka|evren|beyin|neden)\b",
+    re.IGNORECASE,
+)
+
+
 def extract_text_features(title: str) -> dict[str, float]:
     """Extract structured title psychology, specificity, and clickbait-overkill signals."""
     t = (title or "").strip()
@@ -161,6 +176,39 @@ def extract_text_features(title: str) -> dict[str, float]:
         max(0.0, (upper_ratio - 0.35) * 1.5) + 0.25 * min(exclamations, 3) + 0.45 * spam_hits,
     )
 
+    # First-person action/experiment hooks + time/magnitude scale + suspense punctuation
+    lower_t = t.lower()
+    action_phrases = (
+        "i built",
+        "i tested",
+        "i tried",
+        "i finally",
+        "i spent",
+        "we built",
+        "we tested",
+        "test ettim",
+        "denedim",
+        "yaptım",
+        "inşa ettim",
+        "inceledim",
+    )
+    action_score = min(1.0, sum(0.6 for p in action_phrases if p in lower_t))
+    scale_hits = len(
+        re.findall(
+            r"(\d+\s?(seconds?|minutes?|hours?|days?|weeks?|months?|years?|saniye|dakika|saat|gün|yıl|milyon|billion|million|bin)|\$\d+)",
+            lower_t,
+        )
+    )
+    time_scale_score = min(1.0, scale_hits * 0.5)
+    mystery_punct_score = min(
+        1.0,
+        (0.45 if "..." in t else 0.0)
+        + (0.35 if ":" in t else 0.0)
+        + (0.45 if ("(" in t and ")" in t) else 0.0),
+    )
+    meta_insider_penalty = 1.0 if _META_INSIDER_RE.search(t) else 0.0
+    macro_hook_score = min(1.0, len(_MACRO_HOOK_RE.findall(t)) * 0.5)
+
     return {
         "title_char_len": float(chars),
         "title_word_count": float(word_count),
@@ -173,6 +221,11 @@ def extract_text_features(title: str) -> dict[str, float]:
         "title_urgency_negative_score": round(urgency_score, 4),
         "title_personal_stake_score": round(personal_score, 4),
         "title_clickbait_overkill": round(overkill, 4),
+        "title_action_experiment_score": round(action_score, 4),
+        "title_time_scale_score": round(time_scale_score, 4),
+        "title_mystery_punct_score": round(mystery_punct_score, 4),
+        "title_meta_insider_penalty": meta_insider_penalty,
+        "title_macro_hook_score": round(macro_hook_score, 4),
     }
 
 

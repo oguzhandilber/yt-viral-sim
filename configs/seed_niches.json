@@ -17,6 +17,15 @@
       {"handle": "@mkbhd", "name": "Marques Brownlee", "language": "en"}
     ]
   },
+  "documentary_story": {
+    "label": "Visual Documentary & Storytelling",
+    "language": "en",
+    "expected_rpm_usd": 9.8,
+    "channels": [
+      {"handle": "@kurzgesagt", "name": "Kurzgesagt", "language": "en"},
+      {"handle": "@johnnyharris", "name": "Johnny Harris", "language": "en"}
+    ]
+  },
   "business_finance": {
     "label": "Business, Productivity & Finance",
     "language": "en",
@@ -24,6 +33,14 @@
     "channels": [
       {"handle": "@aliabdaal", "name": "Ali Abdaal", "language": "en"},
       {"handle": "@GrahamStephan", "name": "Graham Stephan", "language": "en"}
+    ]
+  },
+  "mega_viral": {
+    "label": "High-Stakes Mass Entertainment",
+    "language": "en",
+    "expected_rpm_usd": 5.5,
+    "channels": [
+      {"handle": "@MrBeast", "name": "MrBeast", "language": "en"}
     ]
   },
   "turkish_edu_tech": {

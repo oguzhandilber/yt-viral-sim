@@ -36,3 +36,6 @@ def test_api_endpoints(populated_store: DuckDBStore, monkeypatch) -> None:
     port = client.get("/api/portfolio")
     assert port.status_code == 200
     assert len(port.json()["bandit"]["channels"]) >= 5
+
+    bench = client.get("/api/benchmark")
+    assert bench.status_code == 200

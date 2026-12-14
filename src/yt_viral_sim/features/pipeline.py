@@ -18,8 +18,27 @@ CONTEXT_FEATURE_NAMES = [
 ]
 
 SVD_DIM = 12
-SVD_FEATURE_NAMES = [f"title_svd_{i}" for i in range(SVD_DIM)]
-FEATURE_NAMES = THUMB_FEATURE_NAMES + TEXT_FEATURE_NAMES + CONTEXT_FEATURE_NAMES + SVD_FEATURE_NAMES
+# Keep cross-channel ranker focused on domain-invariant visual pop + linguistic psychology signals
+CORE_RANKER_FEATURES = [
+    "thumb_center_surround_delta",
+    "thumb_saturation_pop",
+    "thumb_hue_spread",
+    "thumb_blink_convergence",
+    "title_curiosity_gap_score",
+    "title_specificity_score",
+    "title_personal_stake_score",
+    "title_urgency_negative_score",
+    "title_action_experiment_score",
+    "title_mystery_punct_score",
+    "title_clickbait_overkill",
+    "title_meta_insider_penalty",
+    "title_macro_hook_score",
+    "meta_duration_log",
+    "meta_is_shorts",
+    "ctx_visual_novelty",
+    "ctx_crowding_index",
+]
+FEATURE_NAMES = CORE_RANKER_FEATURES
 
 
 def _cosine(a: np.ndarray, b: np.ndarray) -> float:
@@ -38,24 +57,36 @@ class FeaturePipeline:
         self.niche_centroids: dict[str, np.ndarray] = {}
         self.niche_recent_fps: dict[str, list[tuple[str, np.ndarray]]] = {}
         self.global_centroid: np.ndarray = np.zeros(32, dtype=np.float32)
+        self.thumb_feature_means: dict[str, float] = {name: 0.35 for name in THUMB_FEATURE_NAMES}
 
     def fit_context(self, videos: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-        """Fit text embedder and compute per-niche visual centroids; returns cached thumb extractions."""
+        """Fit text embedder and compute per-niche visual centroids sorted chronologically (no target leakage)."""
         self.title_embedder.fit([v.get("title", "") for v in videos])
+
+        # Sort strictly by upload_date ASC so recent_fps reflects recent chronology, never outlier_score!
+        videos_chrono = sorted(videos, key=lambda x: (x.get("upload_date") or "", x["video_id"]))
 
         thumb_cache: dict[str, dict[str, Any]] = {}
         by_niche: dict[str, list[tuple[str, np.ndarray]]] = {}
         all_fps: list[np.ndarray] = []
+        valid_thumb_feats: list[dict[str, float]] = []
 
-        for v in videos:
+        for v in videos_chrono:
             vid = v["video_id"]
             t_res = extract_thumbnail_features(image_path=v.get("thumbnail_path") or None)
             thumb_cache[vid] = t_res
             if t_res["has_image"]:
                 fp = t_res["fingerprint"]
                 all_fps.append(fp)
+                valid_thumb_feats.append(t_res["features"])
                 niche = v.get("niche") or "general"
                 by_niche.setdefault(niche, []).append((vid, fp))
+
+        if valid_thumb_feats:
+            self.thumb_feature_means = {
+                name: float(np.mean([tf[name] for tf in valid_thumb_feats]))
+                for name in THUMB_FEATURE_NAMES
+            }
 
         if all_fps:
             g = np.mean(np.stack(all_fps), axis=0)
@@ -113,6 +144,11 @@ class FeaturePipeline:
         t_res = precomputed_thumb or extract_thumbnail_features(
             image_path=image_path, image_bytes=image_bytes
         )
+        thumb_feats = (
+            dict(t_res["features"])
+            if t_res["has_image"]
+            else dict(self.thumb_feature_means)
+        )
         txt_feats = extract_text_features(title)
         novelty, crowding = self.compute_context_scores(
             niche=niche, fp=t_res["fingerprint"], exclude_video_id=video_id
@@ -126,14 +162,10 @@ class FeaturePipeline:
             "ctx_crowding_index": crowding,
         }
 
-        svd_vec = self.title_embedder.transform([title])[0]
-        svd_feats = {f"title_svd_{i}": float(svd_vec[i]) for i in range(SVD_DIM)}
-
         all_feats: dict[str, float] = {}
-        all_feats.update(t_res["features"])
+        all_feats.update(thumb_feats)
         all_feats.update(txt_feats)
         all_feats.update(ctx_feats)
-        all_feats.update(svd_feats)
 
         vec = np.array([all_feats[name] for name in FEATURE_NAMES], dtype=np.float32)
         return vec, {

@@ -10,7 +10,6 @@ from typing import Any
 import joblib
 import numpy as np
 from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingClassifier
-from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.preprocessing import StandardScaler
 
@@ -46,10 +45,12 @@ class PairwiseViralityRanker:
         self.tau_decay_days = tau_decay_days
         self.pipeline = FeaturePipeline()
         self.scaler = StandardScaler()
-        self.bt_model = LogisticRegression(C=0.6, max_iter=1000, random_state=42)
+        self.bt_model = LogisticRegression(alpha=20.0, max_iter=1000, random_state=42)
         self.gbdt_model: Any = None
-        self.calibrator: IsotonicRegression | None = None
+        self.calibrator: LogisticRegression | None = None
         self.regret_model: Any = None
+        self.niche_baseline_vecs: dict[str, np.ndarray] = {}
+        self.global_baseline_vec: np.ndarray = np.zeros(len(FEATURE_NAMES), dtype=np.float32)
         self.is_trained = False
         self.feature_names = list(FEATURE_NAMES)
         self.feature_importances: dict[str, float] = {}
@@ -159,11 +160,13 @@ class PairwiseViralityRanker:
 
         if HAS_LGBM and len(X_pair) >= 24:
             self.gbdt_model = lgb.LGBMClassifier(
-                n_estimators=80,
-                max_depth=4,
-                num_leaves=12,
-                learning_rate=0.06,
-                min_child_samples=max(4, min(15, len(X_pair) // 10)),
+                n_estimators=28,
+                max_depth=2,
+                num_leaves=4,
+                learning_rate=0.04,
+                min_child_samples=max(12, min(32, len(X_pair) // 6)),
+                reg_alpha=3.0,
+                reg_lambda=5.0,
                 subsample_for_bin=5000,
                 random_state=42,
                 verbose=-1,
@@ -171,17 +174,30 @@ class PairwiseViralityRanker:
             self.gbdt_model.fit(X_scaled, y_pair, sample_weight=w_pair)
         else:
             self.gbdt_model = HistGradientBoostingClassifier(
-                max_iter=60,
-                max_depth=4,
-                learning_rate=0.07,
-                min_samples_leaf=max(3, min(12, len(X_pair) // 12)),
+                max_iter=25,
+                max_depth=2,
+                learning_rate=0.05,
+                l2_regularization=4.0,
+                min_samples_leaf=max(8, min(25, len(X_pair) // 8)),
                 random_state=42,
             )
             self.gbdt_model.fit(X_scaled, y_pair, sample_weight=w_pair)
 
-        raw_probs = self._raw_pair_prob_from_scaled(X_scaled)
-        self.calibrator = IsotonicRegression(out_of_bounds="clip", y_min=0.02, y_max=0.98)
-        self.calibrator.fit(raw_probs, y_pair, sample_weight=w_pair)
+        # Store niche baseline vectors so score_package passes authentic difference vectors (x - niche_baseline)
+        by_niche_vecs: dict[str, list[np.ndarray]] = {}
+        for v in videos:
+            by_niche_vecs.setdefault(v.get("niche") or "general", []).append(video_vecs[v["video_id"]])
+        self.niche_baseline_vecs = {
+            n: np.median(np.stack(vs), axis=0).astype(np.float32) for n, vs in by_niche_vecs.items()
+        }
+        if video_vecs:
+            self.global_baseline_vec = np.median(np.stack(list(video_vecs.values())), axis=0).astype(np.float32)
+
+        # Smooth Platt scaling with damping (prevents 0.02/0.98 overconfidence)
+        raw_probs = np.clip(self._raw_pair_prob_from_scaled(X_scaled), 0.05, 0.95)
+        raw_logits = np.log(raw_probs / (1.0 - raw_probs)).reshape(-1, 1)
+        self.calibrator = LogisticRegression(alpha=4.0, max_iter=500, random_state=42)
+        self.calibrator.fit(raw_logits, y_pair, sample_weight=w_pair)
 
         # Fit satisfaction/regret predictor
         if len(sat_X) >= 10:
@@ -214,7 +230,7 @@ class PairwiseViralityRanker:
         p_bt = self.bt_model.predict_proba(X_scaled)[:, 1]
         if self.gbdt_model is not None:
             p_gb = self.gbdt_model.predict_proba(X_scaled)[:, 1]
-            return 0.55 * p_bt + 0.45 * p_gb
+            return 0.78 * p_bt + 0.22 * p_gb
         return p_bt
 
     def predict_pair_prob(self, vec_a: np.ndarray, vec_b: np.ndarray) -> float:
@@ -223,10 +239,12 @@ class PairwiseViralityRanker:
             return 0.5
         diff = (vec_a - vec_b).reshape(1, -1)
         X_scaled = self.scaler.transform(diff)
-        raw = float(self._raw_pair_prob_from_scaled(X_scaled)[0])
+        raw = float(np.clip(self._raw_pair_prob_from_scaled(X_scaled)[0], 0.04, 0.96))
         if self.calibrator is not None:
-            return float(np.clip(self.calibrator.predict([raw])[0], 0.02, 0.98))
-        return float(np.clip(raw, 0.02, 0.98))
+            logit = np.array([[math.log(raw / (1.0 - raw))]])
+            cal = float(self.calibrator.predict_proba(logit)[0, 1])
+            return float(np.clip(cal, 0.04, 0.96))
+        return float(np.clip(raw, 0.04, 0.96))
 
     def score_package(
         self,
@@ -268,11 +286,12 @@ class PairwiseViralityRanker:
                 "trained": False,
             }
 
+        baseline = self.niche_baseline_vecs.get(niche, self.global_baseline_vec)
+        diff_scaled = self.scaler.transform((vec - baseline).reshape(1, -1))
         X_scaled = self.scaler.transform(vec.reshape(1, -1))
-        # Bradley-Terry linear utility + centered GBDT logit relative to zero baseline
-        bt_logit = float(self.bt_model.decision_function(X_scaled)[0])
-        p_vs_zero = float(self._raw_pair_prob_from_scaled(X_scaled)[0])
-        gbdt_logit = float(math.log(max(p_vs_zero, 1e-4) / max(1.0 - p_vs_zero, 1e-4)))
+        bt_logit = float(self.bt_model.decision_function(diff_scaled)[0])
+        p_vs_base = float(np.clip(self._raw_pair_prob_from_scaled(diff_scaled)[0], 0.03, 0.97))
+        gbdt_logit = float(math.log(p_vs_base / (1.0 - p_vs_base)))
 
         # Apply Red-Team Crowding Index penalty when saturation is high (>0.78)
         crowding = feats["ctx_crowding_index"]

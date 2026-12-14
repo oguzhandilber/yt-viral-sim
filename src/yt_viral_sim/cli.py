@@ -14,6 +14,7 @@ from yt_viral_sim.config import SAMPLES_DIR, ensure_dirs
 from yt_viral_sim.db.store import DuckDBStore
 from yt_viral_sim.miner.outlier import build_counterfactual_pairs
 from yt_viral_sim.miner.youtube_miner import mine_channel, mine_seed_niche
+from yt_viral_sim.models.benchmark import run_viral_benchmark
 from yt_viral_sim.models.calibration import calibrate_from_studio
 from yt_viral_sim.models.evaluator import train_and_evaluate
 from yt_viral_sim.portfolio.bandit import evaluate_portfolio_bandit
@@ -238,6 +239,79 @@ def portfolio(seed: bool = typer.Option(True, help="Seed demo channels if portfo
         console.print(f"[bold]Politika Risk Seviyesi:[/bold] {policy['risk_level']}")
         for w in policy["warnings"]:
             console.print(f"  [{w['severity']}] {w['message']}")
+    finally:
+        store.close()
+
+
+@app.command()
+def benchmark(
+    pairs: int = typer.Option(12, help="Number of real viral-vs-flop head-to-head case studies"),
+    no_transcripts: bool = typer.Option(False, help="Skip fetching real spoken VTT transcripts via yt-dlp"),
+) -> None:
+    """Run 3-Tier Zero-Leakage Real Viral Video Benchmark (Temporal + Leave-Channel-Out + Case Studies)."""
+    store = DuckDBStore()
+    try:
+        rep = run_viral_benchmark(store, fetch_transcripts=not no_transcripts, case_study_pairs=pairs)
+        t1 = rep["tier1_temporal_out_of_time"]
+        t2 = rep["tier2_leave_channel_out"]
+        t3 = rep["tier3_real_case_studies"]
+
+        console.print(
+            f"[bold cyan]Veri Seti:[/bold cyan] {rep['dataset']['n_channels']} kanal · "
+            f"{rep['dataset']['n_videos']} video · {rep['dataset']['n_pairs']} counterfactual çift"
+        )
+        console.print(
+            f"[bold green]Tier 1 (Sızıntısız Temporal Out-of-Time):[/bold green] "
+            f"Pairwise Acc: %{t1['pairwise_accuracy']*100:.1f} (95% CI {t1['ci_95']}) | "
+            f"Kendall-τ: {t1['kendall_tau']} | Brier: {t1['brier_score']} "
+            f"[{t1['n_train_videos']} eğitim / {t1['n_val_videos']} test video]"
+        )
+        console.print(
+            f"[bold yellow]Tier 2 (Leave-Channel-Out Zero-Shot — Görülmemiş Kanal):[/bold yellow] "
+            f"Micro Acc: %{t2['micro_zero_shot_accuracy']*100:.1f} | Macro Acc: %{t2['macro_zero_shot_accuracy']*100:.1f} "
+            f"({t2['n_unseen_channels_tested']} kanal, {t2['total_unseen_pairs']} çift)"
+        )
+
+        tbl_ch = Table(title="Tier 2 — Görülmemiş Kanal (Zero-Shot) Performansı")
+        tbl_ch.add_column("Kanal", style="cyan")
+        tbl_ch.add_column("Niş")
+        tbl_ch.add_column("Çift", justify="right")
+        tbl_ch.add_column("Zero-Shot Acc", justify="right", style="green")
+        tbl_ch.add_column("Kendall-τ", justify="right")
+        tbl_ch.add_column("Brier", justify="right")
+        for c in t2["per_channel"]:
+            tbl_ch.add_row(
+                c["channel_name"],
+                c["niche"],
+                str(c["n_pairs"]),
+                f"%{c['zero_shot_accuracy']*100:.1f}",
+                str(c["kendall_tau"]),
+                str(c["brier_score"]),
+            )
+        console.print(tbl_ch)
+
+        tbl_cs = Table(
+            title=f"Tier 3 — Gerçek Viral vs Flop Vaka Testleri (Arena Acc: %{t3['arena_head_to_head_accuracy']*100:.1f})"
+        )
+        tbl_cs.add_column("Kanal", style="cyan")
+        tbl_cs.add_column("Gerçek Viral (Outlier)")
+        tbl_cs.add_column("Gerçek Flop (Outlier)")
+        tbl_cs.add_column("P(V>F)", justify="right")
+        tbl_cs.add_column("Ret30 V/F", justify="right")
+        tbl_cs.add_column("Karar", style="bold")
+        for cs in t3["cases"]:
+            v_ret = f"{cs['viral']['retention_30s_pct']}%" if cs["viral"]["retention_30s_pct"] is not None else "-"
+            f_ret = f"{cs['flop']['retention_30s_pct']}%" if cs["flop"]["retention_30s_pct"] is not None else "-"
+            verdict = "[green]DOĞRU[/green]" if cs["arena_correct"] else "[red]YANILDI[/red]"
+            tbl_cs.add_row(
+                cs["channel_name"],
+                f"{cs['viral']['title'][:34]} ({cs['viral']['outlier_score']}x)",
+                f"{cs['flop']['title'][:34]} ({cs['flop']['outlier_score']}x)",
+                f"%{cs['pairwise_win_prob']*100:.1f}",
+                f"{v_ret} / {f_ret}",
+                verdict,
+            )
+        console.print(tbl_cs)
     finally:
         store.close()
 
